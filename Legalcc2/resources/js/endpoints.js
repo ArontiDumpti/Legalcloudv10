@@ -10,6 +10,7 @@ export const paths = {
     versions: (id) => `/documentos/${id}/versiones`,
     download: (documentId, versionId) => `/documentos/${documentId}/versiones/${versionId}/descarga`,
     process: (documentId, versionId) => `/documentos/${documentId}/versiones/${versionId}/procesamiento`,
+    versionText: (documentId, versionId) => `/documentos/${documentId}/versiones/${versionId}/texto`,
     categories: '/categorias',
     searches: '/busquedas',
     conversations: '/conversaciones',

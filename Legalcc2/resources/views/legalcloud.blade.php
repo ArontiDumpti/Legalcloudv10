@@ -201,9 +201,9 @@
 </dialog>
 <dialog class="modal" id="upload-modal">
     <form method="dialog" class="modal-close-row"><button class="icon-button" aria-label="Cerrar"><i data-icon="close"></i></button></form>
-    <div class="modal-eyebrow">BIBLIOTECA DOCUMENTAL</div><h2>Cargar documento</h2><p class="modal-description">El archivo quedará vinculado a un expediente y listo para procesar.</p>
+    <div class="modal-eyebrow">BIBLIOTECA DOCUMENTAL</div><h2>Cargar documento</h2><p class="modal-description">El PDF quedará vinculado a un expediente. El texto se extrae al cargarlo y queda listo para consultar.</p>
     <form class="form-stack" data-upload-form>
-        <label class="drop-zone"><i data-icon="upload"></i><strong>Selecciona un archivo</strong><small>PDF, DOCX o imagen · máximo 25 MB</small><input type="file" name="file" accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.tif,.tiff" required></label>
+        <label class="drop-zone"><i data-icon="upload"></i><strong>Selecciona un PDF</strong><small>PDF con texto · máximo 25 MB. El sistema extrae el texto y lo deja listo para consultar.</small><input type="file" name="file" accept=".pdf,application/pdf" required></label>
         <label>Expediente<select name="caseId" required data-case-select></select></label>
         <label>Título<input name="title" placeholder="Nombre del documento" required maxlength="200"></label>
         <div class="form-actions"><button class="button button-quiet" type="button" data-dismiss>Cancelar</button><button class="button button-primary" type="submit">Cargar documento <i data-icon="arrow-up"></i></button></div>
@@ -224,10 +224,15 @@
     <div class="modal-eyebrow">BIBLIOTECA DOCUMENTAL</div><h2>Nueva versión</h2><p class="modal-description">El archivo sustituye la versión actual de <strong data-document-label></strong> y vuelve a extraerse.</p>
     <form class="form-stack" data-document-version-form>
         <input type="hidden" name="documentId">
-        <label class="drop-zone"><i data-icon="upload"></i><strong>Selecciona el archivo</strong><small>PDF, DOCX o imagen · máximo 25 MB</small><input type="file" name="file" accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.tif,.tiff" required></label>
+        <label class="drop-zone"><i data-icon="upload"></i><strong>Selecciona un PDF</strong><small>PDF con texto · máximo 25 MB. Se extrae de nuevo el texto de esta versión.</small><input type="file" name="file" accept=".pdf,application/pdf" required></label>
         <label>Nota del cambio<input name="changeNote" maxlength="1000" placeholder="Qué cambió en esta versión"></label>
         <div class="form-actions"><button class="button button-quiet" type="button" data-dismiss>Cancelar</button><button class="button button-primary" type="submit">Cargar versión</button></div>
     </form>
+</dialog>
+<dialog class="modal modal-wide" id="document-text-modal">
+    <form method="dialog" class="modal-close-row"><button class="icon-button" aria-label="Cerrar"><i data-icon="close"></i></button></form>
+    <div class="modal-eyebrow">TEXTO EXTRAÍDO</div><h2>Texto del documento</h2><p class="modal-description" data-document-label></p>
+    <pre class="extracted-text" data-extracted-text></pre>
 </dialog>
 <dialog class="modal" id="document-versions-modal">
     <form method="dialog" class="modal-close-row"><button class="icon-button" aria-label="Cerrar"><i data-icon="close"></i></button></form>

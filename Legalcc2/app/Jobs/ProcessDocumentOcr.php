@@ -90,6 +90,10 @@ class ProcessDocumentOcr implements ShouldQueue
             $job->update(['status' => 'failed', 'progress' => 0, 'error_code' => 'ocr_no_text', 'completed_at' => now()]);
             Document::query()->whereKey($job->document_id)->update(['status' => 'failed']);
             $this->notifyUploader($job, $version, 'OCR sin texto', 'No se encontró texto extraíble en el documento.');
+        } catch (Throwable) {
+            $job->update(['status' => 'failed', 'progress' => 0, 'error_code' => 'ocr_processing_failed', 'completed_at' => now()]);
+            Document::query()->whereKey($job->document_id)->update(['status' => 'failed']);
+            $this->notifyUploader($job, $version, 'OCR no terminó', 'La extracción de texto falló. Puedes reintentarla.');
         } finally {
             if (is_string($temporaryPath) && is_file($temporaryPath)) {
                 unlink($temporaryPath);

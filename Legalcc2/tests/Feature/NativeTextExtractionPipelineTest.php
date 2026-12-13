@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Domain\AI\Contracts\OcrProvider;
+use App\Domain\Identity\ApiTokenService;
 use App\Jobs\ProcessDocumentOcr;
 use App\Models\Document;
 use App\Models\DocumentChunk;
@@ -52,6 +53,14 @@ class NativeTextExtractionPipelineTest extends TestCase
         $this->assertStringContainsString('Quince dias habiles', $version->fresh()->extracted_text);
         $this->assertSame('Quince dias habiles', DocumentChunk::query()->firstOrFail()->content);
         $this->assertSame(0, ProcessingJob::query()->where('type', 'embedding')->count());
+
+        $user = User::query()->where('public_id', $version->uploaded_by)->firstOrFail();
+        $token = app(ApiTokenService::class)->issue($user)['plainTextToken'];
+        $this->withToken($token)
+            ->getJson('/api/v1/documentos/'.$document->id.'/versiones/'.$version->id.'/texto')
+            ->assertOk()
+            ->assertJsonPath('versionId', $version->id)
+            ->assertJsonFragment(['text' => $version->fresh()->extracted_text]);
     }
 
     public function test_an_image_keeps_the_ocr_job_failed_until_an_image_provider_exists(): void

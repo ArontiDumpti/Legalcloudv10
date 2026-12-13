@@ -4,6 +4,8 @@ namespace App\Domain\AI\Providers;
 
 use App\Domain\AI\Contracts\OcrProvider;
 use App\Domain\AI\ProviderNotConfigured;
+use Smalot\PdfParser\Parser;
+use Throwable;
 use ZipArchive;
 
 class NativeDocumentTextProvider implements OcrProvider
@@ -17,7 +19,7 @@ class NativeDocumentTextProvider implements OcrProvider
 
         $text = match (true) {
             $this->isImage($mimeType) => throw new ProviderNotConfigured('No image OCR provider has been configured.'),
-            $this->isPdf($mimeType, $contents) => $this->pdf($contents),
+            $this->isPdf($mimeType, $contents) => $this->pdf($path, $contents),
             $this->isDocx($mimeType, $contents) => $this->docx($path),
             $this->isLegacyWord($mimeType) => throw new ProviderNotConfigured('Legacy Word .doc files require an OCR or conversion provider.'),
             str_starts_with($mimeType, 'text/') => $contents,
@@ -86,8 +88,13 @@ class NativeDocumentTextProvider implements OcrProvider
         return html_entity_decode(strip_tags($xml), ENT_QUOTES | ENT_HTML5, 'UTF-8');
     }
 
-    private function pdf(string $contents): string
+    private function pdf(string $path, string $contents): string
     {
+        $parsed = $this->pdfWithParser($path);
+        if ($parsed !== '') {
+            return $parsed;
+        }
+
         $buffers = [$contents];
         if (preg_match_all('/stream\r?\n(.*?)\r?\nendstream/s', $contents, $matches)) {
             foreach ($matches[1] as $stream) {
@@ -124,6 +131,29 @@ class NativeDocumentTextProvider implements OcrProvider
         $texts = array_values(array_filter($texts, fn (string $text): bool => preg_match('/\p{L}/u', $text) === 1));
 
         return implode(' ', $texts);
+    }
+
+    private function pdfWithParser(string $path): string
+    {
+        if (! class_exists(Parser::class)) {
+            return '';
+        }
+
+        try {
+            $document = (new Parser())->parseFile($path);
+            $pages = [];
+            foreach ($document->getPages() as $page) {
+                $pages[] = $this->normalize($page->getText());
+            }
+            $pages = array_values(array_filter($pages, fn (string $page): bool => $page !== ''));
+            if ($pages !== []) {
+                return implode("\f", $pages);
+            }
+
+            return $this->normalize((string) $document->getText());
+        } catch (Throwable) {
+            return '';
+        }
     }
 
     private function pdfLiteral(string $literal): string

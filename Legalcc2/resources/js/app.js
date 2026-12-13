@@ -144,7 +144,7 @@ document.addEventListener('submit',async(event)=>{
 	}
 	if(event.target.matches('[data-upload-form]')){
 		event.preventDefault();const form=event.target,data=new FormData(form),file=data.get('file');if(!(file instanceof File)||file.size>25*1024*1024)return toast('El archivo supera el límite de 25 MB.');
-		if(apiMode!=='demo'){try{await request('/documentos/archivo',{method:'POST',body:data});await loadApiCollections();}catch{return toast('No se pudo cargar el documento. Revisa el expediente y el archivo.');}form.closest('dialog').close();form.reset();toast('Documento cargado. Si tenía texto, ya puedes consultarlo.');return;}
+		if(apiMode!=='demo'){try{await request('/documentos/archivo',{method:'POST',body:data});await loadApiCollections();}catch{return toast('No se pudo cargar el documento. Revisa el expediente y el archivo.');}form.closest('dialog').close();form.reset();toast('Documento cargado. El texto ya quedó extraído para consultar.');return;}
 		const related=cases.find((item)=>item.id===data.get('caseId'));documents.unshift({id:`doc-${Date.now()}`,title:data.get('title'),caseId:data.get('caseId'),caseName:related?.title||'Expediente',type:file.name.split('.').pop().toUpperCase(),status:'processing',date:'Ahora',size:`${Math.max(1,Math.round(file.size/1024))} KB`,owner:'Mariana García'});form.closest('dialog').close();form.reset();toast('Documento cargado. El OCR comenzará en breve.');if(['documents','dashboard'].includes(state.view))render();
 	}
 	if(event.target.matches('[data-search-form]')){

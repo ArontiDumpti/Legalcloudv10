@@ -24,6 +24,9 @@
             "App\\": "app/",
             "Database\\Factories\\": "database/factories/",
             "Database\\Seeders\\": "database/seeders/"
+        },
+        "psr-0": {
+            "Smalot\\PdfParser\\": "third_party/smalot-pdfparser/src/"
         }
     },
     "autoload-dev": {

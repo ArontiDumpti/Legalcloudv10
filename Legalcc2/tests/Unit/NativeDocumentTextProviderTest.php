@@ -64,6 +64,17 @@ class NativeDocumentTextProviderTest extends TestCase
         }
     }
 
+    public function test_it_reads_a_standard_pdf_catalog(): void
+    {
+        $this->assertTrue(class_exists(\Smalot\PdfParser\Parser::class));
+
+        $path = $this->temporaryFile($this->catalogPdf('Articulo quince dias habiles'));
+        $result = (new NativeDocumentTextProvider())->extract($path, 'application/pdf');
+
+        $this->assertStringContainsString('Articulo quince dias habiles', $result['text']);
+        unlink($path);
+    }
+
     public function test_a_pdf_without_a_text_layer_is_not_indexed_as_empty_success(): void
     {
         $path = $this->temporaryFile("%PDF-1.4\n1 0 obj\n<< >>\nendobj\n%%EOF");
@@ -82,5 +93,33 @@ class NativeDocumentTextProviderTest extends TestCase
         file_put_contents($path, $contents);
 
         return $path;
+    }
+
+    private function catalogPdf(string $text): string
+    {
+        $literal = str_replace(['\\', '(', ')'], ['\\\\', '\\(', '\\)'], $text);
+        $stream = "BT /F1 12 Tf 72 720 Td ({$literal}) Tj ET";
+        $objects = [
+            1 => '<< /Type /Catalog /Pages 2 0 R >>',
+            2 => '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+            3 => '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+            4 => '<< /Length '.strlen($stream)." >>\nstream\n{$stream}\nendstream",
+            5 => '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+        ];
+
+        $pdf = "%PDF-1.4\n";
+        $offsets = [0];
+        foreach ($objects as $id => $body) {
+            $offsets[$id] = strlen($pdf);
+            $pdf .= "{$id} 0 obj\n{$body}\nendobj\n";
+        }
+
+        $startxref = strlen($pdf);
+        $pdf .= "xref\n0 6\n0000000000 65535 f \n";
+        for ($id = 1; $id <= 5; $id++) {
+            $pdf .= sprintf("%010d 00000 n \n", $offsets[$id]);
+        }
+
+        return $pdf."trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{$startxref}\n%%EOF";
     }
 }

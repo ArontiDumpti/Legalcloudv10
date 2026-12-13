@@ -13,6 +13,7 @@ export function openDocumentMenu(button, documentId) {
 	const doc = findDocument(documentId);
 	if (!doc) return;
 	const actions = [
+		['text', 'Ver texto'],
 		['download', 'Descargar'],
 		['versions', 'Ver versiones'],
 	];
@@ -54,6 +55,29 @@ export function fillDocumentForm(id, doc) {
 	drawIcons(dialog);
 	return dialog;
 }
+export async function showDocumentText(doc) {
+	const dialog = document.getElementById('document-text-modal');
+	const body = dialog.querySelector('[data-extracted-text]');
+	dialog.querySelector('[data-document-label]').textContent = doc.title;
+	body.textContent = 'Cargando texto extraído…';
+	if (!dialog.open) dialog.showModal();
+	if (apiMode === 'demo') {
+		body.textContent = 'En el modo de demostración no hay texto extraído de un archivo real.';
+		return;
+	}
+	const versionId = doc.currentVersion?.id;
+	if (!versionId) {
+		body.textContent = 'Este documento todavía no tiene una versión con texto.';
+		return;
+	}
+	try {
+		const response = await request(paths.versionText(doc.id, versionId));
+		const text = (response.text || '').trim();
+		body.textContent = text || 'Todavía no hay texto extraído. Si acabas de cargarlo, espera un momento o pulsa “Volver a extraer texto”.';
+	} catch {
+		body.textContent = 'No se pudo cargar el texto extraído.';
+	}
+}
 export async function showDocumentVersions(doc) {
 	const dialog = document.getElementById('document-versions-modal');
 	const list = dialog.querySelector('[data-version-list]');
@@ -77,6 +101,7 @@ export async function runDocumentAction(action, documentId, versionId) {
 		return downloadDocument(doc, version);
 	}
 	if (action === 'versions') return showDocumentVersions(doc);
+	if (action === 'text') return showDocumentText(doc);
 	if (action === 'ocr') {
 		if (!can('documents.process')) return toast('Tu rol puede consultar documentos, no procesarlos.');
 	} else if (!can('documents.write')) return toast('Tu rol puede consultar documentos, no modificarlos.');

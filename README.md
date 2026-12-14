@@ -1,6 +1,6 @@
 # LegalCloud — puesta en marcha local
 
-Guía para dejar la aplicación funcionando en una PC con Windows y PowerShell. El código Laravel está en la carpeta `Legalcc2`. Todos los comandos de esta guía, salvo el de MySQL, se ejecutan dentro de esa carpeta.
+Guía para dejar la aplicación funcionando en Windows con PowerShell. El código Laravel está en `Legalcc2`. Todos los comandos, salvo los de MySQL, se ejecutan dentro de esa carpeta.
 
 La aplicación queda en http://127.0.0.1:8000/.
 
@@ -16,24 +16,24 @@ Instala esto antes de empezar y comprueba que cada comando responde en PowerShel
 | npm | `npm -v` | el que trae Node |
 | MySQL o MariaDB | ver el paso 3 | MySQL 8 o MariaDB 10.4+, en el puerto 3306 |
 
-PHP tiene que incluir las extensiones `pdo_mysql`, `mbstring` y `fileinfo`. En PowerShell:
+PHP tiene que incluir `openssl`, `pdo_mysql`, `mbstring`, `tokenizer`, `xml`, `ctype`, `fileinfo` y `zip`. En PowerShell:
 
 ```powershell
-php -m | Select-String "pdo_mysql|mbstring|fileinfo"
+php -m | Select-String "openssl|pdo_mysql|mbstring|tokenizer|xml|fileinfo|zip"
 ```
 
-Deben aparecer las tres. Si falta alguna, actívala en el `php.ini` que usa esa instalación de PHP y abre una terminal nueva.
+Si falta alguna, actívala en el `php.ini` que usa esa instalación (`php --ini` muestra la ruta) y abre una terminal nueva.
 
-MySQL puede ser el de [XAMPP](https://www.apachefriends.org/), Laragon, MariaDB instalado aparte o cualquier otro servidor local. Tiene que estar **en marcha** antes del paso 3. En XAMPP, abre el panel y pulsa Start en MySQL.
+MySQL puede ser el de [XAMPP](https://www.apachefriends.org/), Laragon o MariaDB instalado aparte. Tiene que estar **en marcha** antes del paso 3. En XAMPP, abre el panel y pulsa Start en MySQL.
 
 ## 1. Clonar el repositorio
 
 ```powershell
-git clone https://github.com/ArontiDumpti/https---github.com-ArontiDumpti-LegalCloudv1.git
-cd https---github.com-ArontiDumpti-LegalCloudv1\Legalcc2
+git clone https://github.com/ArontiDumpti/LegalCloudv6.git
+cd LegalCloudv6\Legalcc2
 ```
 
-Si ya tienes la carpeta, entra directo en `Legalcc2`. El resto de la guía asume que la terminal está ahí.
+Si ya tienes el proyecto en otra carpeta, entra directo en su `Legalcc2`. El resto de la guía asume que la terminal está ahí.
 
 ## 2. Dependencias de PHP y archivo de entorno
 
@@ -60,27 +60,33 @@ php artisan key:generate
 
 La contraseña del paso 3 tiene que ser exactamente la de `DB_PASSWORD`. Si la cambias, cámbiala en los dos sitios.
 
+`DB_HOST` es `127.0.0.1`, no `localhost`. En MySQL son dos cuentas distintas. El usuario hay que crearlo para las dos, o la migración responde `Access denied` aunque el usuario exista.
+
+PostgreSQL y la clave de OpenAI no hacen falta para arrancar. En `.env` dejan `VECTOR_DB_ENABLED=false` y `LEGALCLOUD_LLM_ENABLED=false`. La búsqueda híbrida funciona igual con el texto guardado en MySQL.
+
 ## 3. Base de datos
 
-Crea la base `legalcloud` y el usuario que lee `.env`.
+Crea la base `legalcloud` y el usuario de `.env` para `localhost` y para `127.0.0.1`.
 
-Si `mysql` está en el PATH:
+Si `mysql` está en el PATH y root no tiene contraseña:
 
 ```powershell
-mysql -u root -e "CREATE DATABASE IF NOT EXISTS legalcloud CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE USER IF NOT EXISTS 'legalcloud'@'localhost' IDENTIFIED BY 'elige-una-clave-local'; GRANT ALL PRIVILEGES ON legalcloud.* TO 'legalcloud'@'localhost'; FLUSH PRIVILEGES;"
+mysql -u root -e "CREATE DATABASE IF NOT EXISTS legalcloud CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE USER IF NOT EXISTS 'legalcloud'@'localhost' IDENTIFIED BY 'elige-una-clave-local'; CREATE USER IF NOT EXISTS 'legalcloud'@'127.0.0.1' IDENTIFIED BY 'elige-una-clave-local'; GRANT ALL PRIVILEGES ON legalcloud.* TO 'legalcloud'@'localhost'; GRANT ALL PRIVILEGES ON legalcloud.* TO 'legalcloud'@'127.0.0.1'; FLUSH PRIVILEGES;"
 ```
 
 Si root tiene contraseña, añade `-p` y escríbela cuando la pida:
 
 ```powershell
-mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS legalcloud CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE USER IF NOT EXISTS 'legalcloud'@'localhost' IDENTIFIED BY 'elige-una-clave-local'; GRANT ALL PRIVILEGES ON legalcloud.* TO 'legalcloud'@'localhost'; FLUSH PRIVILEGES;"
+mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS legalcloud CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE USER IF NOT EXISTS 'legalcloud'@'localhost' IDENTIFIED BY 'elige-una-clave-local'; CREATE USER IF NOT EXISTS 'legalcloud'@'127.0.0.1' IDENTIFIED BY 'elige-una-clave-local'; GRANT ALL PRIVILEGES ON legalcloud.* TO 'legalcloud'@'localhost'; GRANT ALL PRIVILEGES ON legalcloud.* TO 'legalcloud'@'127.0.0.1'; FLUSH PRIVILEGES;"
 ```
 
 Con XAMPP, `mysql` no suele estar en el PATH. Usa la ruta de tu instalación (cámbiala si XAMPP no está en `C:\xampp`):
 
 ```powershell
-& "C:\xampp\mysql\bin\mysql.exe" -u root -e "CREATE DATABASE IF NOT EXISTS legalcloud CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE USER IF NOT EXISTS 'legalcloud'@'localhost' IDENTIFIED BY 'elige-una-clave-local'; GRANT ALL PRIVILEGES ON legalcloud.* TO 'legalcloud'@'localhost'; FLUSH PRIVILEGES;"
+& "C:\xampp\mysql\bin\mysql.exe" -u root -e "CREATE DATABASE IF NOT EXISTS legalcloud CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE USER IF NOT EXISTS 'legalcloud'@'localhost' IDENTIFIED BY 'elige-una-clave-local'; CREATE USER IF NOT EXISTS 'legalcloud'@'127.0.0.1' IDENTIFIED BY 'elige-una-clave-local'; GRANT ALL PRIVILEGES ON legalcloud.* TO 'legalcloud'@'localhost'; GRANT ALL PRIVILEGES ON legalcloud.* TO 'legalcloud'@'127.0.0.1'; FLUSH PRIVILEGES;"
 ```
+
+Si el usuario ya existía solo como `'legalcloud'@'localhost'`, el `CREATE USER` de `127.0.0.1` sigue haciendo falta. Vuelve a ejecutar el bloque.
 
 Aplica las tablas:
 
@@ -88,13 +94,13 @@ Aplica las tablas:
 php artisan migrate --force
 ```
 
-La primera vez crea el esquema. Si vuelves a ejecutarlo y todo está al día, responde `Nothing to migrate`.
+La primera vez crea el esquema, incluidas sesiones, caché y la columna de plan. Si vuelves a ejecutarlo y todo está al día, responde `Nothing to migrate`.
 
 ## 4. Frontend
 
-Sin este paso, http://127.0.0.1:8000/ responde 500 porque falta `public/mix-manifest.json`.
+Sin este paso, http://127.0.0.1:8000/ responde 500 porque falta `public/mix-manifest.json`. Esos archivos no van en el repositorio.
 
-En Windows, npm a veces no encuentra los certificados del sistema. Esta variable lo evita:
+En Windows, npm a veces no encuentra los certificados del sistema. Esta variable lo evita. Tiene que estar en la misma ventana donde ejecutas npm:
 
 ```powershell
 $env:NODE_OPTIONS="--use-system-ca"
@@ -107,7 +113,7 @@ npm run build
 ## 5. Servidor
 
 ```powershell
-php artisan serve
+php artisan serve --host=127.0.0.1 --port=8000
 ```
 
 Deja esa terminal abierta. Cuando veas `Server running on [http://127.0.0.1:8000]`, abre esa dirección en el navegador. Para detenerlo, pulsa `Ctrl+C` en esa misma terminal.
@@ -115,37 +121,66 @@ Deja esa terminal abierta. Cuando veas `Server running on [http://127.0.0.1:8000
 Si el puerto 8000 ya está ocupado:
 
 ```powershell
-php artisan serve --port=8001
+php artisan serve --host=127.0.0.1 --port=8001
 ```
 
-Y en `.env` cambia `APP_URL` a `http://localhost:8001`.
+Y en `.env` cambia `APP_URL` a `http://127.0.0.1:8001`.
+
+La cola local es `sync`. No hace falta un segundo proceso para extraer texto de un PDF.
 
 ## 6. Primera cuenta
 
-Solo hace falta si todavía no hay organización ni administrador. La contraseña se pide en la consola, no se muestra y debe tener al menos 12 caracteres. Cambia el nombre, el correo y el nombre de la persona por los tuyos:
+Hay dos accesos distintos.
+
+### Superadmin de la plataforma
+
+Crea los espacios (tenants) y elige el plan. La contraseña se pide en la consola: no se muestra mientras escribes, el cursor parece quieto, y debe tener al menos 12 caracteres. Pulsa Enter al terminar.
+
+```powershell
+php artisan legalcloud:bootstrap-superadmin root@legalcloud.platform --name="Super Admin"
+```
+
+Ejecútalo en otra terminal, dentro de `Legalcc2`, mientras `php artisan serve` sigue en la primera. Entra en http://127.0.0.1:8000/superadmin/login.
+
+Desde ahí crea el espacio y su administrador. Free incluye expedientes, biblioteca, 3 cuentas y 1 GB, sin OCR, búsqueda ni asistente. Pro y Enterprise añaden esas funciones. El plan se puede cambiar después en la ficha del tenant.
+
+### Administrador de un solo espacio
+
+Si solo quieres una organización, sin pasar por el panel:
 
 ```powershell
 php artisan legalcloud:bootstrap "Nombre del despacho" admin@example.com --name="Nombre del administrador"
 ```
 
-Ejecútalo en otra terminal, con la misma carpeta `Legalcc2`, mientras `php artisan serve` sigue corriendo en la primera.
+También pide la contraseña en silencio y exige 12 caracteres. Esa cuenta entra en http://127.0.0.1:8000/ y queda en plan Free. Para OCR, búsqueda y asistente, un superadmin tiene que pasar ese espacio a Pro.
 
 ## Comprobar que arrancó
 
 1. MySQL está en marcha.
-2. `php artisan serve` muestra `Server running on [http://127.0.0.1:8000]`.
-3. El navegador abre esa URL y no muestra un error 500.
+2. `php artisan migrate --force` terminó sin `Access denied`.
+3. Existen `Legalcc2\public\mix-manifest.json` y `Legalcc2\public\js\app.js`.
+4. `php artisan serve` muestra `Server running on [http://127.0.0.1:8000]`.
+5. El navegador abre esa URL y muestra la portada, no un error 500.
+6. http://127.0.0.1:8000/superadmin/login abre el acceso de plataforma.
 
 ## Si algo falla
 
 **`SQLSTATE[HY000] [2002]` o “connection refused”.** MySQL no está encendido o no escucha en `127.0.0.1:3306`. Arranca el servicio y vuelve a ejecutar `php artisan migrate --force`.
 
-**`SQLSTATE[HY000] [1045] Access denied`.** El usuario o la contraseña de `.env` no coinciden con los de MySQL. Revisa `DB_USERNAME` y `DB_PASSWORD`, y repite el `CREATE USER` / `GRANT` del paso 3 con la misma clave.
+**`SQLSTATE[HY000] [1045] Access denied for user 'legalcloud'@'127.0.0.1'`.** Falta la cuenta de `127.0.0.1`, o la clave no es `elige-una-clave-local`. Repite el `CREATE USER` y el `GRANT` del paso 3 para `'legalcloud'@'127.0.0.1'`. No basta con haber creado `'legalcloud'@'localhost'`.
 
-**Error 500 al abrir la web, y el log menciona `mix-manifest.json`.** Falta el paso 4. Ejecuta `npm ci` y `npm run build` dentro de `Legalcc2`.
+**`SQLSTATE[HY000] [1044] Access denied` o `CREATE command denied`.** El usuario no puede crear la base. Entra como root y vuelve a ejecutar el `GRANT` del paso 3.
 
-**`php` no se reconoce.** PHP no está en el PATH. Instálalo, o abre la terminal que trae tu entorno (Herd, Laragon o XAMPP) y repite los comandos desde ahí.
+**`SQLSTATE[42S02]` mencionando `sessions` o `cache`.** Falta migrar. Ejecuta `php artisan migrate --force` y reinicia `php artisan serve`.
 
-**`npm ci` falla por certificados en Windows.** Vuelve a lanzarlo con `$env:NODE_OPTIONS="--use-system-ca"` en la misma ventana de PowerShell.
+**Error 500 al abrir la web, y `storage\logs\laravel.log` menciona `mix-manifest.json`.** Falta el paso 4. Ejecuta `npm ci` y `npm run build` dentro de `Legalcc2`.
+
+**El comando de la cuenta se queda parado y no deja escribir.** Está pidiendo la contraseña. No aparece en pantalla. Escribe al menos 12 caracteres y pulsa Enter.
+
+**`php` o `composer` no se reconocen.** No están en el PATH. Instálalos, o abre la terminal que trae tu entorno (Herd, Laragon o XAMPP) y repite los comandos desde ahí.
+
+**`npm ci` falla por certificados en Windows.** En esa misma ventana: `$env:NODE_OPTIONS="--use-system-ca"` y luego `npm ci`.
+
+**La búsqueda o el OCR no aparecen después de entrar.** El espacio está en Free. Entra como superadmin, abre el tenant y cámbialo a Pro. Quien ya tenía la sesión abierta debe volver a iniciar sesión.
 
 Más detalle de API, cifrado y búsqueda está en `Legalcc2/docs/`.

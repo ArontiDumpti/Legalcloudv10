@@ -13,12 +13,14 @@ export const paths = {
     versionText: (documentId, versionId) => `/documentos/${documentId}/versiones/${versionId}/texto`,
     categories: '/categorias',
     searches: '/busquedas',
+    searchApi: '/busqueda',
     conversations: '/conversaciones',
     messages: (id) => `/conversaciones/${id}/mensajes`,
     notifications: '/notificaciones',
     notificationRead: (id) => `/notificaciones/${id}/lectura`,
     dashboard: '/dashboard',
     audit: '/audit-events',
+    organization: '/organizacion',
 };
 
 export const viewPaths = {

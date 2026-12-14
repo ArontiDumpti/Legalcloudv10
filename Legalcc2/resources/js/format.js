@@ -1,6 +1,7 @@
 const statusName = {
     indexed: 'Indexado',
     uploaded: 'Cargado',
+    stored: 'Guardado',
     processing: 'Procesando',
     review: 'En revisión',
     open: 'Abierto',
@@ -10,6 +11,55 @@ const statusName = {
     failed: 'Error',
     archived: 'Archivado',
 };
+
+function foldSearchChar(char) {
+    return char.toLocaleLowerCase('es').replace(/[áà]/g, 'a').replace(/[éè]/g, 'e').replace(/[íì]/g, 'i').replace(/[óò]/g, 'o').replace(/[úùü]/g, 'u').replace(/ñ/g, 'n');
+}
+
+function isSearchWordChar(char) {
+    return /[\p{L}\p{N}]/u.test(char || '');
+}
+
+export function emphasize(value = '', terms = []) {
+    const chars = Array.from(String(value || ''));
+    if (!chars.length) return '';
+    const folded = chars.map(foldSearchChar);
+    const needles = [...new Set(terms.flatMap((term) => Array.from(String(term || '')).length ? [Array.from(String(term)).map(foldSearchChar).join('')] : []))]
+        .map((needle) => needle.trim())
+        .filter((needle) => needle.length >= 2)
+        .sort((left, right) => right.length - left.length);
+    const mask = new Array(chars.length).fill(false);
+    const haystack = folded.join('');
+    needles.forEach((needle) => {
+        let from = 0;
+        while (from < haystack.length) {
+            const at = haystack.indexOf(needle, from);
+            if (at < 0) break;
+            const end = at + Array.from(needle).length;
+            const before = at === 0 ? '' : folded[at - 1];
+            const after = folded[end] || '';
+            if (!isSearchWordChar(before) && !isSearchWordChar(after)) {
+                for (let index = at; index < end && index < mask.length; index += 1) mask[index] = true;
+            }
+            from = at + 1;
+        }
+    });
+    let html = '';
+    let open = false;
+    chars.forEach((char, index) => {
+        if (mask[index] && !open) {
+            html += '<strong class="search-hit">';
+            open = true;
+        }
+        if (!mask[index] && open) {
+            html += '</strong>';
+            open = false;
+        }
+        html += escapeHtml(char);
+    });
+    if (open) html += '</strong>';
+    return html;
+}
 
 export function escapeHtml(value = '') {
     return String(value).replace(/[&<>"']/g, (char) => ({

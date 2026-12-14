@@ -20,6 +20,32 @@ return [
         'dimensions' => (int) env('VECTOR_EMBEDDING_DIMENSIONS', 1536),
         'embedding_model' => env('VECTOR_EMBEDDING_MODEL', 'text-embedding-3-small'),
     ],
+    'plans' => [
+        'free' => [
+            'storage_bytes' => 1_073_741_824,
+            'custom_roles' => false,
+            'permissions' => [
+                'users.manage',
+                'cases.read',
+                'cases.write',
+                'documents.read',
+                'documents.write',
+                'categories.read',
+                'categories.manage',
+                'notifications.read',
+            ],
+        ],
+        'pro' => [
+            'storage_bytes' => 107_374_182_400,
+            'custom_roles' => true,
+            'permissions' => '*',
+        ],
+        'enterprise' => [
+            'storage_bytes' => null,
+            'custom_roles' => true,
+            'permissions' => '*',
+        ],
+    ],
     'permissions' => [
         'users.manage',
         'cases.read',

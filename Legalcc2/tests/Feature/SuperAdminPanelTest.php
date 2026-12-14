@@ -80,6 +80,22 @@ class SuperAdminPanelTest extends TestCase
         $this->assertSame('administrator', $user->role);
     }
 
+    public function test_superadmin_can_change_tenant_plan(): void
+    {
+        $organization = Organization::query()->create([
+            'name' => 'Cambio de plan',
+            'slug' => 'cambio-de-plan',
+            'status' => 'active',
+            'plan' => 'free',
+        ]);
+
+        $this->actingAs($this->admin, 'superadmin')
+            ->post(route('superadmin.tenants.plan', $organization), ['plan' => 'pro'])
+            ->assertRedirect();
+
+        $this->assertSame('pro', $organization->fresh()->plan);
+    }
+
     public function test_superadmin_can_suspend_tenant(): void
     {
         $organization = Organization::query()->create([

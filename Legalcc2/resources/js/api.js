@@ -3,7 +3,7 @@ import { render } from './views';
 import { formatWhen, initials } from './format';
 import { paths } from './endpoints';
 import {
-    apiBase, apiMode, can, canAudit, canManageUsers, cases, categories, clearSession, documents, readSession, roleLabel, state, users,
+    apiBase, apiMode, can, canAudit, canManageUsers, cases, categories, clearSession, documents, readSession, roleLabel, state, users, writeSession,
 } from './store';
 
 function apiHeaders(extra = {}) {
@@ -24,7 +24,14 @@ export async function request(path, options = {}) {
 	});
 	const response = await fetch(`${apiBase}${path}`, { ...options, headers });
 	if (response.status === 401 && apiMode !== 'demo') { clearSession(); showAuth(true); }
-	if (!response.ok) throw new Error(`API ${response.status}`);
+	if (!response.ok) {
+		let detail = '';
+		try {
+			const body = await response.json();
+			detail = typeof body?.message === 'string' ? body.message : '';
+		} catch { /* respuesta sin JSON */ }
+		throw new Error(detail || `API ${response.status}`);
+	}
 	return response.status === 204 ? null : response.json();
 }
 export async function webRequest(path, options = {}) {
@@ -42,8 +49,8 @@ export async function webRequest(path, options = {}) {
 }
 export async function loadApiCollections() {
 	if (apiMode === 'demo' || !readSession()?.accessToken) return;
-	const [caseResult, documentResult, userResult, dashboardResult, auditResult, notificationResult, categoryResult] = await Promise.allSettled([
-		request(`${paths.cases}?perPage=100`), request(`${paths.documents}?perPage=100`), canManageUsers() ? request(`${paths.users}?perPage=100`) : Promise.resolve({ data: [] }), request(paths.dashboard), canAudit() ? request(`${paths.audit}?perPage=8`) : Promise.resolve({ data: [] }), request(`${paths.notifications}?perPage=8`), can('categories.read') ? request(paths.categories) : Promise.resolve({ data: [] }),
+	const [caseResult, documentResult, userResult, dashboardResult, auditResult, notificationResult, categoryResult, organizationResult] = await Promise.allSettled([
+		request(`${paths.cases}?perPage=100`), request(`${paths.documents}?perPage=100`), canManageUsers() ? request(`${paths.users}?perPage=100`) : Promise.resolve({ data: [] }), request(paths.dashboard), canAudit() ? request(`${paths.audit}?perPage=8`) : Promise.resolve({ data: [] }), request(`${paths.notifications}?perPage=8`), can('categories.read') ? request(paths.categories) : Promise.resolve({ data: [] }), request(paths.organization),
 	]);
 	if (caseResult.status === 'rejected' && documentResult.status === 'rejected') {
 		toast('No se pudo conectar con el API. Revisa la sesión y el backend.');
@@ -62,6 +69,11 @@ export async function loadApiCollections() {
 		type: item.mimeType?.includes('word') ? 'DOCX' : item.mimeType?.includes('image') ? 'IMG' : 'PDF',
 		date: formatWhen(item.createdAt), size: item.sizeBytes ? `${Math.max(1, Math.round(item.sizeBytes / 1024))} KB` : '—', owner: 'Equipo legal',
 	})));
+	if (organizationResult.status === 'fulfilled' && organizationResult.value?.data) {
+		state.organization = { ...state.organization, ...organizationResult.value.data };
+		const session = readSession();
+		if (session) writeSession({ ...session, organization: state.organization });
+	}
 	state.metrics = dashboardResult.status === 'fulfilled' ? dashboardResult.value : state.metrics;
 	state.activity = auditResult.status === 'fulfilled' ? (auditResult.value.data || []) : [];
 	state.notifications = notificationResult.status === 'fulfilled' ? (notificationResult.value.data || []) : [];

@@ -25,6 +25,7 @@ Route::prefix('superadmin')->name('superadmin.')->group(function (): void {
         Route::get('/tenants/create', [SuperAdminTenantController::class, 'create'])->name('tenants.create');
         Route::post('/tenants', [SuperAdminTenantController::class, 'store'])->name('tenants.store');
         Route::get('/tenants/{organization}', [SuperAdminTenantController::class, 'show'])->name('tenants.show');
+        Route::post('/tenants/{organization}/plan', [SuperAdminTenantController::class, 'updatePlan'])->name('tenants.plan');
         Route::post('/tenants/{organization}/suspend', [SuperAdminTenantController::class, 'suspend'])->name('tenants.suspend');
         Route::post('/tenants/{organization}/activate', [SuperAdminTenantController::class, 'activate'])->name('tenants.activate');
         Route::post('/tenants/{organization}/admins', [SuperAdminTenantController::class, 'storeAdmin'])->name('tenants.admins.store');

@@ -7,6 +7,7 @@ use App\Domain\AI\VectorIndexService;
 use App\Domain\Audit\AuditLogger;
 use App\Domain\Documents\DocumentTextSearch;
 use App\Domain\Documents\HybridSearch;
+use App\Domain\Documents\SearchHighlight;
 use App\Domain\Tenancy\TenantContext;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\SearchRequest;
@@ -61,6 +62,7 @@ class DocumentController extends Controller
         $data = $request->validated();
         $file = $request->file('file');
         $path = null;
+        $this->guardStorage($request->user()->organization, (int) $file->getSize());
 
         try {
             $document = DB::transaction(function () use ($request, $audit, $data, $file, &$path): Document {
@@ -79,9 +81,8 @@ class DocumentController extends Controller
                 ]);
                 $version = $this->persistVersion($document, $file, $request->user()->public_id, null, $path);
                 $document->update(['current_version_id' => $version->id]);
-                $job = $this->queueOcr($document, $version);
+                $this->startTextExtraction($request->user(), $document, $version);
                 $audit->record($request, $request->user(), 'document.uploaded', 'document', $document->id, ['versionId' => $version->id]);
-                ProcessDocumentOcr::dispatch($job->id)->afterCommit();
 
                 return $document->load('currentVersion');
             });
@@ -147,6 +148,7 @@ class DocumentController extends Controller
         $this->authorize('update', $document);
         $file = $request->file('file');
         $path = null;
+        $this->guardStorage($request->user()->organization, (int) $file->getSize());
 
         try {
             [$version, $job] = DB::transaction(function () use ($request, $audit, $document, $file, &$path): array {
@@ -158,9 +160,8 @@ class DocumentController extends Controller
                     'size_bytes' => $version->size_bytes,
                     'status' => 'processing',
                 ]);
-                $job = $this->queueOcr($lockedDocument, $version);
+                $job = $this->startTextExtraction($request->user(), $lockedDocument, $version);
                 $audit->record($request, $request->user(), 'document.version_created', 'document', $lockedDocument->id, ['versionId' => $version->id]);
-                ProcessDocumentOcr::dispatch($job->id)->afterCommit();
 
                 return [$version, $job];
             });
@@ -409,11 +410,20 @@ class DocumentController extends Controller
             return $vectors->search($query, $organizationId, $data, $page, $perPage);
         }
 
-        if ($mode === 'hybrid' && config('legalcloud.vector.enabled')) {
-            return $hybrid->search($query, $organizationId, $data, $page, $perPage);
+        if ($mode === 'keyword') {
+            $lexical = $textSearch->search($query, $organizationId, $data, $page, $perPage);
+            $lexical['data'] = array_map(static function (array $hit): array {
+                $needles = is_array($hit['signals']['highlights'] ?? null) ? $hit['signals']['highlights'] : [];
+                $hit['highlights'] = SearchHighlight::surfaces((string) ($hit['excerpt'] ?? ''), $needles);
+                unset($hit['signals']);
+
+                return $hit;
+            }, $lexical['data']);
+
+            return $lexical;
         }
 
-        return $textSearch->search($query, $organizationId, $data, $page, $perPage);
+        return $hybrid->search($query, $organizationId, $data, $page, $perPage);
     }
 
     private function findDocument(Request $request, string $documentId): Document
@@ -443,6 +453,34 @@ class DocumentController extends Controller
             'uploaded_by' => $uploadedBy,
             'file_encryption_version' => 1,
         ]);
+    }
+
+    private function guardStorage(?\App\Models\Organization $organization, int $bytes): void
+    {
+        if ($organization === null || $organization->hasStorageFor($bytes)) {
+            return;
+        }
+
+        $limitGb = (int) round($organization->storageLimitBytes() / 1073741824);
+
+        abort(response()->json([
+            'code' => 'plan_storage_limit',
+            'message' => "Tu plan {$organization->planLabel()} permite hasta {$limitGb} GB de almacenamiento.",
+        ], 422));
+    }
+
+    private function startTextExtraction(\App\Models\User $user, Document $document, DocumentVersion $version): ?ProcessingJob
+    {
+        if (! $user->allows('documents.process')) {
+            $document->update(['status' => 'stored']);
+
+            return null;
+        }
+
+        $job = $this->queueOcr($document, $version);
+        ProcessDocumentOcr::dispatch($job->id)->afterCommit();
+
+        return $job;
     }
 
     private function queueOcr(Document $document, DocumentVersion $version): ProcessingJob

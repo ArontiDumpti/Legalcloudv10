@@ -111,6 +111,7 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         Route::post('/ingestions', [ProcessingJobController::class, 'ingest'])->middleware($processors)->name('ingestions.store');
 
         Route::post('/search', [DocumentController::class, 'search'])->middleware(['throttle:api', 'permission:search.use'])->name('search');
+        Route::post('/busqueda', [DocumentController::class, 'search'])->middleware(['throttle:api', 'permission:search.use'])->name('busqueda');
         Route::get('/busquedas', [DocumentController::class, 'savedSearches'])->middleware('permission:search.use')->name('busquedas.index');
         Route::post('/busquedas', [DocumentController::class, 'storeSavedSearch'])->middleware(['throttle:api', 'permission:search.use'])->name('busquedas.store');
         Route::get('/busquedas/{searchId}', [DocumentController::class, 'showSavedSearch'])->middleware('permission:search.use')->name('busquedas.show');

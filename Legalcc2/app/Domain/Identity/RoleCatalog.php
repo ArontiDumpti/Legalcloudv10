@@ -42,7 +42,16 @@ class RoleCatalog
     /** @return list<string> */
     public function permissionsFor(\App\Models\User $user): array
     {
-        return $this->find($user->role, $user->organization)['permissions'];
+        $permissions = $this->find($user->role, $user->organization)['permissions'];
+        $organization = $user->organization;
+        if ($organization === null) {
+            return [];
+        }
+
+        return array_values(array_filter(
+            $permissions,
+            fn (string $permission): bool => $organization->grantsPermission($permission),
+        ));
     }
 
     public function allows(\App\Models\User $user, string $permission): bool
@@ -60,6 +69,7 @@ class RoleCatalog
     /** @param  list<string>  $permissions */
     public function replacePermissions(Organization $organization, string $roleId, array $permissions): array
     {
+        $this->guardCustomRoles($organization);
         $this->find($roleId, $organization);
         $unknown = array_diff($permissions, $this->permissions());
         if ($unknown !== []) {
@@ -80,11 +90,23 @@ class RoleCatalog
 
     public function rename(Organization $organization, string $roleId, string $label): array
     {
+        $this->guardCustomRoles($organization);
         $current = $this->find($roleId, $organization);
         $stored = is_array($organization->role_permissions) ? $organization->role_permissions : [];
         $stored[$roleId] = ['label' => $label, 'permissions' => $current['permissions']];
         $organization->forceFill(['role_permissions' => $stored])->save();
 
         return $this->find($roleId, $organization->refresh());
+    }
+
+    private function guardCustomRoles(Organization $organization): void
+    {
+        if ($organization->allowsCustomRoles()) {
+            return;
+        }
+
+        throw ValidationException::withMessages([
+            'plan' => 'El plan '.$organization->planLabel().' no permite personalizar roles. Esa opción está en Pro y Enterprise.',
+        ]);
     }
 }

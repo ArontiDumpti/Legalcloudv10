@@ -75,6 +75,17 @@ class TenantController extends Controller
         return view('superadmin.tenants.show', compact('organization', 'users'));
     }
 
+    public function updatePlan(Request $request, Organization $organization): RedirectResponse
+    {
+        $data = $request->validate([
+            'plan' => ['required', 'in:free,pro,enterprise'],
+        ]);
+
+        $organization->forceFill(['plan' => $data['plan']])->save();
+
+        return back()->with('status', 'Plan actualizado a '.$organization->planLabel().'.');
+    }
+
     public function suspend(Organization $organization): RedirectResponse
     {
         $organization->forceFill(['status' => 'suspended'])->save();

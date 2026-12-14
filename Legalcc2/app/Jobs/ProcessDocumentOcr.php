@@ -9,6 +9,7 @@ use App\Domain\Documents\DocumentChunker;
 use App\Domain\Tenancy\TenantContext;
 use App\Models\Document;
 use App\Models\DocumentChunk;
+use App\Models\Organization;
 use App\Models\DocumentVersion;
 use App\Models\ProcessingJob;
 use App\Models\UserNotification;
@@ -38,6 +39,19 @@ class ProcessDocumentOcr implements ShouldQueue
         $tenant = app(TenantContext::class);
 
         $tenant->runAs($job->organization_id, function () use ($ocr, $job): void {
+            $organization = Organization::query()->find($job->organization_id);
+            if ($organization && ! $organization->grantsPermission('documents.process')) {
+                $job->update([
+                    'status' => 'failed',
+                    'progress' => 0,
+                    'error_code' => 'plan_feature_unavailable',
+                    'completed_at' => now(),
+                ]);
+                Document::query()->whereKey($job->document_id)->update(['status' => 'stored']);
+
+                return;
+            }
+
             $version = DocumentVersion::query()->findOrFail($job->document_version_id);
             $job->update(['status' => 'processing', 'progress' => 10, 'started_at' => now()]);
             $temporaryPath = null;

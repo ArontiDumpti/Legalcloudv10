@@ -2,56 +2,42 @@
 
 namespace App\Domain\Documents;
 
-use App\Domain\Tenancy\TenantContext;
 use App\Http\Resources\Api\V1\DocumentResource;
 use App\Models\Document;
-use App\Models\DocumentChunk;
-use Illuminate\Database\Eloquent\Builder;
 
+/**
+ * Traditional search: names, DNI, file numbers, dates and exact words.
+ * It does not expand synonyms. That channel belongs to the semantic search.
+ */
 class DocumentTextSearch
 {
-    /** @return array{data: list<array<string, mixed>>, meta: array<string, int>} */
+    public function __construct(private readonly TenantPassageIndex $passages) {}
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return array{data: list<array<string, mixed>>, meta: array<string, int>}
+     */
     public function search(string $term, string $organizationId, array $filters, int $page, int $perPage): array
     {
-        $organizationId = app(TenantContext::class)->assertOrganization($organizationId);
-
+        $parsed = SearchQuery::parse($term);
         $hits = [];
-        $metadataDocuments = $this->filteredDocuments($organizationId, $filters)
-            ->with('currentVersion')
-            ->orderBy('id')->limit(5000)
-            ->get();
 
-        foreach ($metadataDocuments as $document) {
-            $text = $document->description ?: $document->title;
-            if ($text !== '' && mb_stripos($text, $term) !== false) {
-                $hits[$document->id] = $this->hit($document, $text, 0.65, null);
-            }
-        }
-
-        // Chunks are decrypted by their model accessor only after tenant/version filtering in SQL.
-        $chunks = DocumentChunk::query()
-            ->with('version.document.currentVersion')
-            ->where('organization_id', $organizationId)
-            ->whereHas('version.document', function (Builder $documents) use ($organizationId, $filters): void {
-                $documents->where('organization_id', $organizationId)
-                    ->whereColumn('documents.current_version_id', 'document_versions.id')
-                    ->when($filters['caseId'] ?? null, fn (Builder $query, string $id) => $query->where('case_id', $id))
-                    ->when($filters['categoryId'] ?? null, fn (Builder $query, string $id) => $query->where('category_id', $id))
-                    ->when($filters['documentIds'] ?? null, fn (Builder $query, array $ids) => $query->whereIn('documents.id', $ids))
-                    ->when($filters['from'] ?? null, fn (Builder $query, string $date) => $query->whereDate('documents.created_at', '>=', $date))
-                    ->when($filters['to'] ?? null, fn (Builder $query, string $date) => $query->whereDate('documents.created_at', '<=', $date));
-            })
-            ->orderBy('id')->limit(5000)->get();
-
-        foreach ($chunks as $chunk) {
-            $document = $chunk->version?->document;
-            if (! $document || mb_stripos($chunk->content, $term) === false) {
+        foreach ($this->passages->collect($organizationId, $filters) as $passage) {
+            $scored = $this->score($parsed, $passage['text']);
+            if ($scored === null) {
                 continue;
             }
 
-            $position = mb_stripos($chunk->content, $term);
-            $excerpt = mb_substr($chunk->content, max(0, $position - 100), 280);
-            $hits[$document->id] = $this->hit($document, $excerpt, 0.9, $chunk->page);
+            $document = $passage['document'];
+            $current = $hits[$document->id]['signals']['score'] ?? -1;
+            if ($scored['score'] < $current) {
+                continue;
+            }
+            if ($scored['score'] === $current && $passage['kind'] !== 'chunk') {
+                continue;
+            }
+
+            $hits[$document->id] = $this->hit($document, $scored['excerpt'], $scored['score'], $passage['page'], $scored['signals']);
         }
 
         $results = collect(array_values($hits))->sortByDesc('score')->values();
@@ -68,23 +54,115 @@ class DocumentTextSearch
         ];
     }
 
-    private function filteredDocuments(string $organizationId, array $filters): Builder
+    /**
+     * @return array{score: float, excerpt: string, signals: array<string, mixed>}|null
+     */
+    private function score(SearchQuery $query, string $text): ?array
     {
-        return Document::query()->where('organization_id', $organizationId)
-            ->when($filters['caseId'] ?? null, fn (Builder $query, string $id) => $query->where('case_id', $id))
-            ->when($filters['categoryId'] ?? null, fn (Builder $query, string $id) => $query->where('category_id', $id))
-            ->when($filters['documentIds'] ?? null, fn (Builder $query, array $ids) => $query->whereIn('id', $ids))
-            ->when($filters['from'] ?? null, fn (Builder $query, string $date) => $query->whereDate('created_at', '>=', $date))
-            ->when($filters['to'] ?? null, fn (Builder $query, string $date) => $query->whereDate('created_at', '<=', $date));
+        $folded = SearchQuery::fold($text);
+        if ($folded === '') {
+            return null;
+        }
+
+        $identifierHits = 0;
+        $needles = [];
+        $firstOffset = null;
+        foreach ($query->identifiers as $identifier) {
+            $offset = $this->locate($folded, $identifier);
+            if ($offset === false) {
+                continue;
+            }
+            $identifierHits++;
+            $needles[$identifier] = $identifier;
+            $firstOffset = $firstOffset === null ? $offset : min($firstOffset, $offset);
+        }
+
+        $phraseOffset = mb_strlen($query->folded) >= 2 ? $this->locate($folded, $query->folded) : false;
+        $phrase = $phraseOffset !== false;
+        if ($phraseOffset !== false) {
+            $firstOffset = $firstOffset === null ? $phraseOffset : min($firstOffset, $phraseOffset);
+        }
+
+        $covered = 0;
+        foreach ($query->terms as $term) {
+            $offset = $this->locate($folded, $term);
+            if ($offset === false) {
+                continue;
+            }
+            $covered++;
+            $needles[$term] = $term;
+            $firstOffset = $firstOffset === null ? $offset : min($firstOffset, $offset);
+        }
+
+        $termCount = count($query->terms);
+        $coverage = $termCount === 0 ? 0.0 : $covered / $termCount;
+        $completeTerms = $termCount > 0 && $covered === $termCount;
+        $usefulPhrase = $phrase && $termCount > 0;
+        if ($identifierHits === 0 && ! $usefulPhrase && ! $completeTerms) {
+            return null;
+        }
+
+        $raw = ($identifierHits * 4) + ($phrase ? 5 : 0) + ($coverage * 2) + ($completeTerms ? 1.5 : 0);
+        $score = round(min(1, $raw / 8), 4);
+
+        return [
+            'score' => $score,
+            'excerpt' => $this->excerpt($text, $firstOffset ?? 0),
+            'signals' => [
+                'score' => $score,
+                'identifier' => $identifierHits > 0,
+                'phrase' => $phrase,
+                'coverage' => $coverage,
+                'highlights' => array_values($needles),
+            ],
+        ];
     }
 
-    private function hit(Document $document, string $excerpt, float $score, ?int $page): array
+    private function locate(string $folded, string $needle): int|false
+    {
+        if ($needle === '') {
+            return false;
+        }
+
+        $offset = 0;
+        $needleLength = mb_strlen($needle);
+        while (($found = mb_strpos($folded, $needle, $offset)) !== false) {
+            $before = $found === 0 ? '' : mb_substr($folded, $found - 1, 1);
+            $after = mb_substr($folded, $found + $needleLength, 1);
+            $leftOpen = $before === '' || preg_match('/[\p{L}\p{N}]/u', $before) !== 1;
+            $rightOpen = $after === '' || preg_match('/[\p{L}\p{N}]/u', $after) !== 1;
+            if ($leftOpen && $rightOpen) {
+                return $found;
+            }
+            $offset = $found + 1;
+        }
+
+        return false;
+    }
+
+    private function excerpt(string $text, int $offset): string
+    {
+        $text = trim($text);
+        if (mb_strlen($text) <= 280) {
+            return $text;
+        }
+
+        return trim(mb_substr($text, max(0, $offset - 80), 240));
+    }
+
+    /**
+     * @param  array<string, mixed>  $signals
+     * @return array<string, mixed>
+     */
+    private function hit(Document $document, string $excerpt, float $score, ?int $page, array $signals): array
     {
         return [
             'document' => (new DocumentResource($document))->resolve(),
             'score' => $score,
             'excerpt' => $excerpt,
             'page' => $page,
+            'match' => 'exact',
+            'signals' => $signals,
         ];
     }
 }

@@ -44,6 +44,16 @@ export function paintChrome() {
 	const roleDetail = roleDescription[roleKey] || 'Rol en la institución';
 	document.querySelector('[data-workspace-name]').textContent = organization;
 	document.querySelector('[data-org-label]').textContent = organization;
+	const workspaceIcon = document.querySelector('[data-workspace-icon]');
+	const iconName = ['building', 'balance', 'shield', 'landmark', 'book', 'folder', 'users', 'seal'].includes(state.organization?.icon)
+		? state.organization.icon
+		: 'building';
+	if (workspaceIcon) workspaceIcon.dataset.icon = iconName;
+	const planName = { free: 'Free', pro: 'Pro', enterprise: 'Enterprise' }[state.organization?.plan] || 'Free';
+	const workspacePlan = document.querySelector('[data-workspace-plan]');
+	if (workspacePlan) workspacePlan.textContent = planName;
+	const workspaceMeta = document.querySelector('[data-workspace-meta]');
+	if (workspaceMeta) workspaceMeta.textContent = 'Espacio de trabajo';
 	document.querySelector('[data-profile-name]').textContent = user?.name || 'Usuario en sesión';
 	document.querySelector('[data-profile-role]').textContent = roleDetail !== roleName ? `${roleName} · ${roleDetail}` : roleDetail;
 	const profileAvatar = document.querySelector('[data-profile-avatar]');

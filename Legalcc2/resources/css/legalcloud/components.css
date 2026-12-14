@@ -116,6 +116,14 @@
 .result-meta .file-type { width: 36px; height: 40px; }
 .search-result h3 { margin: 12px 0 8px; color: #243028; font-size: 18px; font-weight: 600; }
 .search-result p { max-width: 72ch; margin: 0; color: #314036; font-size: 16px; line-height: 1.6; }
+.search-result .search-hit {
+	font-weight: 800;
+	background: color-mix(in srgb, var(--lime) 72%, #fff);
+	color: #1c2a22;
+	padding: 0 0.16em;
+	border-radius: 0.2em;
+	box-decoration-break: clone;
+}
 .result-footer { display: flex; align-items: center; gap: 8px; margin-top: 12px; color: var(--muted); font-size: 14px; }
 .result-footer svg { width: 16px; height: 16px; }
 
@@ -745,6 +753,8 @@ body.is-resizing-assistant .preview-text {
 .row-menu button:hover { background: #f4f7f2; }
 .row-menu button.is-danger { color: #8d4d42; }
 .modal-wide { width: min(820px, calc(100% - 24px)); }
+dialog:not([open]) { display: none !important; }
+
 .modal-pdf {
 	width: min(1100px, calc(100% - 24px));
 	height: min(90vh, 900px);

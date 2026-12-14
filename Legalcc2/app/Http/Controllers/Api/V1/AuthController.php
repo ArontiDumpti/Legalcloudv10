@@ -42,6 +42,8 @@ class AuthController extends Controller
             'organization' => [
                 'id' => $user->organization->id,
                 'name' => $user->organization->name,
+                'plan' => $user->organization->planKey(),
+                'icon' => $user->organization->iconKey(),
             ],
         ]);
     }

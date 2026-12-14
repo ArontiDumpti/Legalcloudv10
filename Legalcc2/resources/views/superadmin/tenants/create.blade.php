@@ -34,7 +34,7 @@
         <label>
             Plan
             <select name="plan" required>
-                <option value="free" @selected(old('plan', 'free') === 'free')>Free (hasta 3 cuentas)</option>
+                <option value="free" @selected(old('plan', 'free') === 'free')>Free (3 cuentas, 1 GB, sin OCR ni IA)</option>
                 <option value="pro" @selected(old('plan') === 'pro')>Pro (hasta 10 cuentas · 100 GB)</option>
                 <option value="enterprise" @selected(old('plan') === 'enterprise')>Enterprise (cuentas e almacenamiento ilimitados · personalización regional)</option>
             </select>

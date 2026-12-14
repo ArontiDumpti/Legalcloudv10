@@ -93,28 +93,34 @@
 	background: #ffffff12;
 }
 
-.workspace-avatar,
+.workspace-mark,
 .profile-avatar {
 	display: grid;
 	place-items: center;
 	flex: none;
-	width: 38px;
-	height: 38px;
-	color: #2a3428;
-	background: #ead4ae;
+	width: 42px;
+	height: 42px;
 }
 
-.workspace-avatar {
-	border-radius: 10px;
+.workspace-mark {
+	border-radius: 14px;
+	color: #24352c;
+	background:
+		linear-gradient(165deg, #f8f3e4 0%, #e6d3a6 55%, #d7c08a 100%);
+	box-shadow:
+		inset 0 0 0 1px #ffffffc7,
+		0 8px 18px #0000002e;
 }
 
-.workspace-avatar svg {
-	width: 18px;
-	height: 18px;
+.workspace-mark svg {
+	width: 20px;
+	height: 20px;
 }
 
 .profile-avatar {
 	border-radius: 50%;
+	color: #2a3428;
+	background: #ead4ae;
 	font-size: 12px;
 	font-weight: 700;
 }
@@ -147,7 +153,6 @@
 	white-space: nowrap;
 }
 
-.workspace-caret,
 .profile-caret {
 	display: grid;
 	place-items: center;
@@ -157,10 +162,23 @@
 	color: #9eb0a4;
 }
 
-.workspace-caret svg,
 .profile-caret svg {
 	width: 16px;
 	height: 16px;
+}
+
+.workspace-plan {
+	flex: none;
+	padding: 4px 7px;
+	border: 1px solid #ffffff24;
+	border-radius: 999px;
+	background: #ffffff12;
+	color: #f3f6df;
+	font-size: 10px;
+	font-weight: 700;
+	letter-spacing: .08em;
+	line-height: 1;
+	text-transform: uppercase;
 }
 
 .tenant-divider {

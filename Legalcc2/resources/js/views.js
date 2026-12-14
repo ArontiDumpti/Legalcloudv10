@@ -1,6 +1,6 @@
 import { refreshAssistantPreview } from './assistant-preview';
 import { icon, drawIcons } from './icons';
-import { escapeHtml, formatWhen, initials, pill } from './format';
+import { emphasize, escapeHtml, formatWhen, initials, pill } from './format';
 import {
     allowedViews, apiMode, can, canManageUsers, cases, categories, content, documents, roleLabel, state, users, viewNames,
 } from './store';
@@ -54,16 +54,37 @@ export function renderCases() {
 export function renderDocuments() {
 	const list = documents.filter((doc) => `${doc.title} ${doc.caseName} ${doc.owner}`.toLowerCase().includes(state.query.toLowerCase()) && (state.filter === 'all' || doc.status === state.filter) && (state.categoryFilter === 'all' || doc.categoryId === state.categoryFilter));
 	const categoryOptions = categories.map((category) => `<option value="${escapeHtml(category.id)}">${escapeHtml(category.name)}</option>`).join('');
-	content().innerHTML = `${heading('BIBLIOTECA','Documentos', can('documents.write') ? 'Versiones, metadatos y procesamiento de toda tu organización.' : 'Consulta y descarga los documentos autorizados de tu organización.', can('documents.write') ? `<button class="button button-primary" data-action="upload">${icon('upload')}<span>Cargar documento</span></button>` : '')}<div class="list-toolbar"><label class="list-search">${icon('search')}<input type="search" placeholder="Buscar por nombre o expediente" aria-label="Buscar documentos" data-list-search value="${escapeHtml(state.query)}"></label><select class="filter-select" aria-label="Filtrar documentos" data-status-filter><option value="all">Todos los estados</option><option value="indexed">Indexado</option><option value="processing">Procesando</option><option value="failed">Con error</option><option value="review">En revisión</option></select>${can('categories.read') ? `<select class="filter-select" aria-label="Filtrar por categoría" data-category-filter><option value="all">Todas las categorías</option>${categoryOptions}</select>` : ''}</div><section class="panel list-panel"><div class="table-wrap"><table class="data-table"><thead><tr><th>Documento</th><th>Estado</th><th>Fecha</th><th>Tamaño</th><th></th></tr></thead><tbody>${rows(list)}</tbody></table></div></section>`;
+	content().innerHTML = `${heading('BIBLIOTECA','Documentos', can('documents.write') ? 'Versiones, metadatos y procesamiento de toda tu organización.' : 'Consulta y descarga los documentos autorizados de tu organización.', can('documents.write') ? `<button class="button button-primary" data-action="upload">${icon('upload')}<span>Cargar documento</span></button>` : '')}<div class="list-toolbar"><label class="list-search">${icon('search')}<input type="search" placeholder="Buscar por nombre o expediente" aria-label="Buscar documentos" data-list-search value="${escapeHtml(state.query)}"></label><select class="filter-select" aria-label="Filtrar documentos" data-status-filter><option value="all">Todos los estados</option><option value="indexed">Indexado</option><option value="stored">Guardado</option><option value="processing">Procesando</option><option value="failed">Con error</option><option value="review">En revisión</option></select>${can('categories.read') ? `<select class="filter-select" aria-label="Filtrar por categoría" data-category-filter><option value="all">Todas las categorías</option>${categoryOptions}</select>` : ''}</div><section class="panel list-panel"><div class="table-wrap"><table class="data-table"><thead><tr><th>Documento</th><th>Estado</th><th>Fecha</th><th>Tamaño</th><th></th></tr></thead><tbody>${rows(list)}</tbody></table></div></section>`;
 	content().querySelector('[data-status-filter]').value = state.filter;
 	const categoryFilter = content().querySelector('[data-category-filter]');
 	if (categoryFilter) categoryFilter.value = state.categoryFilter;
 }
+const searchMatchLabel = {
+	exact: 'Coincidencia exacta',
+	semantic: 'Relación por significado',
+	hybrid: 'Coincidencia híbrida',
+};
+
 export function renderSearch() {
 	const query = state.query.trim();
-	const results = state.searchHits || documents.filter((doc) => !query || `${doc.title} ${doc.caseName}`.toLowerCase().includes(query.toLowerCase()) || ['doc-1','doc-2'].includes(doc.id)).slice(0,4);
+	const results = Array.isArray(state.searchHits) ? state.searchHits : [];
 	const categoryOptions = categories.map((category) => `<option value="${escapeHtml(category.id)}"${state.categoryFilter === category.id ? ' selected' : ''}>${escapeHtml(category.name)}</option>`).join('');
-	content().innerHTML = `${heading('CONSULTA TRANSVERSAL','Encuentra lo importante','Escribe una pregunta o una frase y pulsa Buscar. La consulta recorre solo los documentos autorizados.')}<form class="search-hero" data-search-form>${icon('search')}<input name="query" type="search" placeholder="Ej. requisitos para contratar servicios públicos" aria-label="Consulta de búsqueda" value="${escapeHtml(query)}">${can('categories.read') ? `<select name="categoryId" aria-label="Filtrar por categoría"><option value="">Todas las categorías</option>${categoryOptions}</select>` : ''}<button class="button button-primary" type="submit">${icon('search')}<span>Buscar</span></button></form><div class="search-results"><p class="eyebrow">${query?`${results.length} RESULTADOS RELEVANTES`:'RESULTADOS SUGERIDOS'}</p>${results.map((doc,index)=>`<article class="search-result"><div class="result-meta"><span class="file-type">${escapeHtml(doc.type)}</span><span>${escapeHtml(doc.caseName || 'Documento')}</span><span>·</span><span>Versión ${doc.currentVersion?.versionNumber || (index?1:3)}</span></div><h3>${escapeHtml(doc.title)}</h3><p>${escapeHtml(doc.excerpt || (apiMode === 'demo' ? 'Texto de ejemplo para la demostración.' : 'Este resultado no incluye un extracto.'))}</p><div class="result-footer">${icon('file')}Página ${doc.page || '—'}<span>·</span>${doc.score ? `Relevancia ${Math.round(doc.score * 100)}%` : 'Coincidencia documental'}</div></article>`).join('')}</div>`;
+	const cards = !query
+		? '<div class="empty-state">Escribe un nombre, un DNI, un número de expediente, una fecha o una pregunta. La búsqueda usa el texto autorizado de tu organización.</div>'
+		: results.length
+			? results.map((doc) => {
+				const label = searchMatchLabel[doc.match] || 'Coincidencia';
+				const relevance = typeof doc.score === 'number' ? `Relevancia ${Math.round(doc.score * 100)}%` : label;
+				const version = doc.currentVersion?.versionNumber ? `Versión ${doc.currentVersion.versionNumber}` : 'Documento';
+				const marks = [...(doc.highlights || []), ...query.split(/\s+/)];
+				const title = emphasize(doc.title || 'Documento', marks);
+				const excerpt = doc.excerpt
+					? emphasize(doc.excerpt, marks)
+					: escapeHtml('El archivo coincidió por su ficha. Todavía no tiene texto extraído para mostrar un fragmento.');
+				return `<article class="search-result"><div class="result-meta"><span class="file-type">${escapeHtml(doc.type || 'PDF')}</span><span>${escapeHtml(doc.caseName || 'Expediente')}</span><span>·</span><span>${escapeHtml(version)}</span></div><h3>${title}</h3><p>${excerpt}</p><div class="result-footer">${icon('file')}Página ${doc.page || '—'}<span>·</span>${escapeHtml(label)}<span>·</span>${escapeHtml(relevance)}</div></article>`;
+			}).join('')
+			: '<div class="empty-state">No hay fragmentos autorizados para esa consulta.</div>';
+	content().innerHTML = `${heading('CONSULTA TRANSVERSAL','Encuentra lo importante','Combina palabras exactas (nombres, DNI, expedientes, fechas) con temas relacionados. Solo ves documentos de tu organización.')}<form class="search-hero" data-search-form>${icon('search')}<input name="query" type="search" placeholder="Ej. 12345678, C.F.181-2026 o plazo para contestar" aria-label="Consulta de búsqueda" value="${escapeHtml(query)}">${can('categories.read') ? `<select name="categoryId" aria-label="Filtrar por categoría"><option value="">Todas las categorías</option>${categoryOptions}</select>` : ''}<button class="button button-primary" type="submit">${icon('search')}<span>Buscar</span></button></form><div class="search-results"><p class="eyebrow">${query ? `${results.length} RESULTADOS RELEVANTES` : 'BÚSQUEDA HÍBRIDA'}</p>${cards}</div>`;
 }
 function citationParagraphs(detail) {
 	return String(detail || '')
@@ -220,6 +241,17 @@ export function renderNotifications() {
 	const items = state.notifications.length ? state.notifications.map((item) => `<div class="activity-item"><span class="activity-marker">${icon('scan')}</span><div class="activity-copy"><p><strong>${escapeHtml(item.title)}</strong></p><small>${escapeHtml(item.body || formatWhen(item.createdAt))}</small></div>${item.readAt ? '' : `<button class="button button-quiet" type="button" data-notification-read="${escapeHtml(item.id)}">Marcar leída</button>`}</div>`).join('') : '<div class="empty-state">No hay notificaciones.</div>';
 	content().innerHTML = `${heading('ACTIVIDAD','Notificaciones','Avisos de tu organización.')}<section class="panel"><div class="activity-list">${items}</div></section>`;
 }
+const tenantIcons = [
+	{ id: 'building', name: 'Institución' },
+	{ id: 'balance', name: 'Justicia' },
+	{ id: 'shield', name: 'Custodia' },
+	{ id: 'landmark', name: 'Sede' },
+	{ id: 'book', name: 'Biblioteca' },
+	{ id: 'folder', name: 'Archivo' },
+	{ id: 'users', name: 'Equipo' },
+	{ id: 'seal', name: 'Sello' },
+];
+
 const appearancePalettes = [
 	{ id: 'bosque', name: 'Bosque', blurb: 'Verde jurídico clásico.', swatches: ['#263a32', '#d5e87b', '#f4f5ef'] },
 	{ id: 'atlantico', name: 'Atlántico', blurb: 'Navy corporativo frío.', swatches: ['#1a2f55', '#9ec8e6', '#eef2f8'] },
@@ -238,7 +270,14 @@ export function renderSettings() {
 		const swatch = palette.swatches.map((color) => `<span style="background:${color}"></span>`).join('');
 		return `<button class="theme-palette-card${selected}" type="button" data-palette-choice="${palette.id}" aria-pressed="${palette.id === currentPalette ? 'true' : 'false'}"><div class="theme-palette-swatch" aria-hidden="true">${swatch}</div><strong>${escapeHtml(palette.name)}</strong><small>${escapeHtml(palette.blurb)}</small></button>`;
 	}).join('');
-	const appearancePanel = `<section class="panel form-grid"><div><h2>Apariencia</h2><p>Las preferencias se guardan en este navegador y cambian toda la interfaz del espacio de trabajo.</p></div><label class="list-search">Modo<select data-appearance><option value="system"${currentTheme === 'system' ? ' selected' : ''}>Sistema</option><option value="light"${currentTheme === 'light' ? ' selected' : ''}>Claro</option><option value="dark"${currentTheme === 'dark' ? ' selected' : ''}>Oscuro</option></select></label><div><h3 style="margin:8px 0 0;font-size:15px">Paleta de color</h3><p style="margin:6px 0 0;color:var(--muted);font-size:13.5px">Elige una identidad visual distinta para este tenant.</p><div class="theme-palette-grid">${paletteCards}</div></div></section>`;
+	const currentIcon = tenantIcons.some((item) => item.id === state.organization?.icon) ? state.organization.icon : 'building';
+	const canEditIcon = can('users.manage');
+	const iconCards = tenantIcons.map((item) => {
+		const selected = item.id === currentIcon ? ' is-selected' : '';
+		return `<button class="tenant-icon-card${selected}" type="button" data-tenant-icon="${item.id}" aria-pressed="${item.id === currentIcon ? 'true' : 'false'}"${canEditIcon ? '' : ' disabled'}><span class="tenant-icon-mark">${icon(item.id)}</span><strong>${escapeHtml(item.name)}</strong></button>`;
+	}).join('');
+	const identityPreview = `<div class="tenant-identity"><span class="tenant-identity-mark">${icon(currentIcon)}</span><div><strong>${escapeHtml(state.organization?.name || 'Tu institución')}</strong><small>${canEditIcon ? 'El ícono identifica este espacio para todo el equipo.' : 'Solo un administrador puede cambiar el ícono del espacio.'}</small></div></div>`;
+	const appearancePanel = `<section class="panel form-grid"><div><h2>Identidad del espacio</h2><p>El ícono se guarda en la organización y aparece en la barra lateral.</p></div>${identityPreview}<div class="tenant-icon-grid">${iconCards}</div></section><section class="panel form-grid"><div><h2>Este navegador</h2><p>El modo y la paleta se guardan en este equipo. No cambian el espacio de los demás.</p></div><label class="list-search">Modo<select data-appearance><option value="system"${currentTheme === 'system' ? ' selected' : ''}>Sistema</option><option value="light"${currentTheme === 'light' ? ' selected' : ''}>Claro</option><option value="dark"${currentTheme === 'dark' ? ' selected' : ''}>Oscuro</option></select></label><div><h3 class="appearance-subtitle">Paleta de color</h3><p class="appearance-note">Elige una identidad visual para esta sesión.</p><div class="theme-palette-grid">${paletteCards}</div></div></section>`;
 	content().innerHTML = `${heading('CUENTA','Configuración','Actualiza tu perfil, la contraseña o la apariencia de este navegador.')}<div class="list-toolbar"><button class="button ${section === 'profile' ? 'button-primary' : 'button-quiet'}" type="button" data-settings-section="profile">Perfil</button><button class="button ${section === 'password' ? 'button-primary' : 'button-quiet'}" type="button" data-settings-section="password">Contraseña</button><button class="button ${section === 'appearance' ? 'button-primary' : 'button-quiet'}" type="button" data-settings-section="appearance">Apariencia</button></div>${section === 'password' ? `<form class="panel form-grid" data-settings-password><label>Contraseña actual<input type="password" name="currentPassword" required></label><label>Nueva contraseña<input type="password" name="password" minlength="12" required></label><label>Confirmar<input type="password" name="password_confirmation" minlength="12" required></label><button class="button button-primary" type="submit">Actualizar contraseña</button></form>` : section === 'appearance' ? appearancePanel : `<form class="panel form-grid" data-settings-profile><label>Nombre<input name="name" required value="${escapeHtml(user.name || '')}"></label><label>Correo<input name="email" type="email" required value="${escapeHtml(user.email || '')}"></label><div class="heading-actions"><button class="button button-primary" type="submit">Guardar perfil</button><button class="button button-quiet button-danger" type="button" data-delete-profile>Suspender mi cuenta</button></div></form>`}`;
 }
 export function render() {

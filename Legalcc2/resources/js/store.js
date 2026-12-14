@@ -121,10 +121,19 @@ const demoPermissions = [
     'categories.read', 'categories.manage', 'search.use', 'assistant.use', 'audit.read', 'notifications.read',
 ];
 
+const freePlanPermissions = new Set([
+    'users.manage', 'cases.read', 'cases.write', 'documents.read', 'documents.write',
+    'categories.read', 'categories.manage', 'notifications.read',
+]);
+
 export function permissions() {
     if (apiMode === 'demo') return demoPermissions;
-    if (Array.isArray(state.user?.permissions)) return state.user.permissions;
-    return permissionsByRole[state.user?.role] || permissionsByRole.consultant;
+    const granted = Array.isArray(state.user?.permissions)
+        ? state.user.permissions
+        : (permissionsByRole[state.user?.role] || permissionsByRole.consultant);
+    const plan = state.user?.plan || state.organization?.plan || 'free';
+    if (plan === 'free') return granted.filter((permission) => freePlanPermissions.has(permission));
+    return granted;
 }
 
 export function can(permission) {

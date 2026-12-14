@@ -158,6 +158,8 @@ document.addEventListener('click',async(event)=>{
 	if(settingsSection){state.settingsSection=settingsSection.dataset.settingsSection;state.view='settings';const next=state.settingsSection==='password'?'/settings/password':state.settingsSection==='appearance'?'/settings/appearance':'/settings/profile';if(location.pathname!==next)history.pushState({view:'settings'},'',next);render();return;}
 	const paletteChoice=event.target.closest('[data-palette-choice]');
 	if(paletteChoice){applyColorPalette(paletteChoice.dataset.paletteChoice);if(state.view==='settings')render();toast('Paleta de color aplicada.');return;}
+	const tenantIcon=event.target.closest('[data-tenant-icon]');
+	if(tenantIcon){if(!can('users.manage'))return toast('Solo un administrador puede cambiar el ícono del espacio.');const nextIcon=tenantIcon.dataset.tenantIcon;if(apiMode==='demo'){state.organization={...state.organization,icon:nextIcon};paintChrome();render();return toast('Ícono del espacio actualizado.');}try{const response=await request(paths.organization,{method:'PATCH',body:JSON.stringify({icon:nextIcon})});state.organization={...state.organization,...response.data};writeSession({...readSession(),organization:state.organization});paintChrome();render();toast('Ícono del espacio actualizado.');}catch(error){toast(error?.message && !String(error.message).startsWith('API ') ? error.message : 'No se pudo guardar el ícono.');}return;}
 	if(event.target.closest('[data-delete-profile]')){if(apiMode==='demo')return toast('En el modo de demostración la cuenta es de ejemplo.');if(!window.confirm('¿Suspender tu cuenta? Tendrás que pedir a un administrador que la reactive.'))return;try{await webRequest('/settings/profile',{method:'DELETE'});}catch{}clearSession();showLanding();return;}
 	const pickCase=event.target.closest('[data-assistant-case]');
 	if(pickCase){
@@ -307,20 +309,20 @@ document.addEventListener('submit',async(event)=>{
 	}
 	if(event.target.matches('[data-document-version-form]')){
 		event.preventDefault();const form=event.target,data=new FormData(form),file=data.get('file'),doc=findDocument(data.get('documentId'));if(!doc)return;if(!(file instanceof File)||file.size>25*1024*1024)return toast('El archivo supera el límite de 25 MB.');
-		if(apiMode!=='demo'){data.delete('documentId');try{await request(`${paths.versions(doc.id)}`,{method:'POST',body:data});await loadApiCollections();}catch{return toast('No se pudo cargar la nueva versión.');}form.closest('dialog').close();form.reset();toast('Nueva versión cargada. La extracción de texto volverá a ejecutarse.');return;}
+		if(apiMode!=='demo'){data.delete('documentId');try{await request(`${paths.versions(doc.id)}`,{method:'POST',body:data});await loadApiCollections();}catch(error){return toast(error?.message && !String(error.message).startsWith('API ') ? error.message : 'No se pudo cargar la nueva versión.');}form.closest('dialog').close();form.reset();toast(can('documents.process') ? 'Nueva versión cargada. La extracción de texto volverá a ejecutarse.' : 'Nueva versión cargada. En el plan Free queda guardada, sin OCR.');return;}
 		doc.status='processing';doc.size=`${Math.max(1,Math.round(file.size/1024))} KB`;doc.date='Ahora';doc.type=file.name.split('.').pop().toUpperCase();form.closest('dialog').close();form.reset();toast('Nueva versión cargada.');render();
 	}
 	if(event.target.matches('[data-upload-form]')){
 		event.preventDefault();const form=event.target,data=new FormData(form),file=data.get('file');if(!(file instanceof File)||file.size>25*1024*1024)return toast('El archivo supera el límite de 25 MB.');
-		if(apiMode!=='demo'){try{await request('/documentos/archivo',{method:'POST',body:data});await loadApiCollections();}catch{return toast('No se pudo cargar el documento. Revisa el expediente y el archivo.');}form.closest('dialog').close();form.reset();toast('Documento cargado. El texto ya quedó extraído para consultar.');return;}
+		if(apiMode!=='demo'){try{await request('/documentos/archivo',{method:'POST',body:data});await loadApiCollections();}catch(error){return toast(error?.message && !String(error.message).startsWith('API ') ? error.message : 'No se pudo cargar el documento. Revisa el expediente y el archivo.');}form.closest('dialog').close();form.reset();toast(can('documents.process') ? 'Documento cargado. El texto ya quedó extraído para consultar.' : 'Documento cargado. En el plan Free queda guardado, sin OCR ni búsqueda.');return;}
 		const related=cases.find((item)=>item.id===data.get('caseId'));documents.unshift({id:`doc-${Date.now()}`,title:data.get('title'),caseId:data.get('caseId'),caseName:related?.title||'Expediente',type:file.name.split('.').pop().toUpperCase(),status:'processing',date:'Ahora',size:`${Math.max(1,Math.round(file.size/1024))} KB`,owner:'Mariana García'});form.closest('dialog').close();form.reset();toast('Documento cargado. El OCR comenzará en breve.');if(['documents','dashboard'].includes(state.view))render();
 	}
 	if(event.target.matches('[data-search-form]')){
 		event.preventDefault();const formData=new FormData(event.target);state.query=formData.get('query')||'';state.categoryFilter=formData.get('categoryId')||'all';state.searchHits=null;
 		if(apiMode!=='demo')try{
 			const body={query:state.query,mode:'hybrid'};if(formData.get('categoryId'))body.categoryId=formData.get('categoryId');
-			const response=await request(paths.searches,{method:'POST',body:JSON.stringify(body)});
-			state.searchHits=response.data.map((hit)=>({...hit.document,caseName:cases.find((item)=>item.id===hit.document.caseId)?.title,excerpt:hit.excerpt,page:hit.page,score:hit.score}));
+			const response=await request(paths.searchApi,{method:'POST',body:JSON.stringify(body)});
+			state.searchHits=(response.data||[]).map((hit)=>({...hit.document,caseName:cases.find((item)=>item.id===hit.document?.caseId)?.title,excerpt:hit.excerpt,page:hit.page,score:hit.score,match:hit.match,highlights:hit.highlights||[]}));
 		}catch{state.searchHits=[];toast('No se pudo completar la búsqueda. Revisa el servicio de indexación.');}
 		render();
 	}
@@ -347,7 +349,7 @@ document.addEventListener('input',(event)=>{
 		});
 	}
 });
-document.querySelector('[data-global-search]').addEventListener('keydown',async(event)=>{if(event.key!=='Enter')return;const query=event.currentTarget.value;changeView('search');state.query=query;if(apiMode!=='demo'&&query.trim()){try{const response=await request(paths.searches,{method:'POST',body:JSON.stringify({query,mode:'hybrid'})});state.searchHits=(response.data||[]).map((hit)=>({...hit.document,type:'PDF',caseName:cases.find((item)=>item.id===hit.document.caseId)?.title,excerpt:hit.excerpt,page:hit.page,score:hit.score}));}catch{state.searchHits=[];toast('No se pudo completar la búsqueda.');}}render();});
+document.querySelector('[data-global-search]').addEventListener('keydown',async(event)=>{if(event.key!=='Enter')return;const query=event.currentTarget.value;changeView('search');state.query=query;if(apiMode!=='demo'&&query.trim()){try{const response=await request(paths.searchApi,{method:'POST',body:JSON.stringify({query,mode:'hybrid'})});state.searchHits=(response.data||[]).map((hit)=>({...hit.document,type:'PDF',caseName:cases.find((item)=>item.id===hit.document?.caseId)?.title,excerpt:hit.excerpt,page:hit.page,score:hit.score,match:hit.match,highlights:hit.highlights||[]}));}catch{state.searchHits=[];toast('No se pudo completar la búsqueda.');}}render();});
 document.addEventListener('keydown',(event)=>{if(event.key==='/'&&!['INPUT','TEXTAREA'].includes(document.activeElement.tagName)){event.preventDefault();document.querySelector('[data-global-search]').focus();}if(event.key==='Escape'){document.querySelector('[data-notification-popover]').hidden=true;closeDocumentMenu();}});
 window.addEventListener('scroll',closeDocumentMenu,true);
 window.addEventListener('resize',closeDocumentMenu);
@@ -356,6 +358,52 @@ function applyInitialView() {
 	if (viewNames[initialView] && allowedViews().includes(initialView)) { state.view = initialView; return; }
 	if (viewNames[initialView]) denyView();
 }
+const landingStory = [
+	{ title: 'Abres el PDF del expediente', text: 'El archivo se ve en el visor, con la página y el fragmento que vas a consultar.' },
+	{ title: 'Preguntas sobre ese archivo', text: 'El asistente busca en el PDF que tienes abierto, no en otro documento.' },
+	{ title: 'La respuesta cita la página', text: 'Ves el plazo y puedes volver al fragmento marcado en el archivo.' },
+];
+
+function bindLandingStory() {
+	const root = document.querySelector('[data-landing-story]');
+	if (!root) return;
+	const frames = [...root.querySelectorAll('[data-story-frame]')];
+	const steps = [...root.querySelectorAll('[data-story-step]')];
+	const title = root.querySelector('[data-story-title]');
+	const text = root.querySelector('[data-story-text]');
+	let current = -1;
+	const apply = (index) => {
+		if (index === current) return;
+		current = index;
+		const scene = landingStory[index];
+		if (title) title.textContent = scene.title;
+		if (text) text.textContent = scene.text;
+		frames.forEach((frame, i) => frame.classList.toggle('is-active', i === index));
+		steps.forEach((step, i) => step.classList.toggle('is-active', i === index));
+	};
+	const update = () => {
+		if (window.matchMedia('(max-width: 980px)').matches) {
+			const center = window.innerHeight * 0.45;
+			let next = 0;
+			frames.forEach((frame, index) => {
+				const rect = frame.getBoundingClientRect();
+				if (rect.top < center) next = index;
+			});
+			apply(next);
+			return;
+		}
+		const rect = root.getBoundingClientRect();
+		const distance = root.offsetHeight - window.innerHeight;
+		const scrolled = Math.min(Math.max(-rect.top, 0), Math.max(distance, 1));
+		const progress = distance > 0 ? scrolled / distance : 0;
+		apply(Math.min(frames.length - 1, Math.floor(progress * frames.length)));
+	};
+	apply(0);
+	window.addEventListener('scroll', update, { passive: true });
+	window.addEventListener('resize', update);
+	update();
+}
+
 function bindLandingNav() {
 	const nav = document.querySelector('.landing-nav');
 	if (!nav) return;
@@ -395,6 +443,7 @@ function restoreAppearancePreferences() {
 function boot(){
 	drawIcons();
 	bindLandingNav();
+	bindLandingStory();
 	state.settingsSection = document.documentElement.dataset.initialSettingsSection || 'profile';
 	restoreAppearancePreferences();
 	window.addEventListener('popstate', () => { const view = viewFromPath(location.pathname); if (view) changeView(view, false); });

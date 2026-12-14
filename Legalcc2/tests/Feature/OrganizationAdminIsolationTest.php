@@ -174,6 +174,31 @@ class OrganizationAdminIsolationTest extends TestCase
             ->assertJsonPath('data.id', $this->orgB->id);
     }
 
+    public function test_administrator_can_change_the_tenant_icon(): void
+    {
+        $this->api($this->tokenConsultantA)->patchJson('/api/v1/organizacion', [
+            'icon' => 'balance',
+        ])->assertForbidden();
+
+        $this->api($this->tokenAdminA)->patchJson('/api/v1/organizacion', [
+            'icon' => 'not-an-icon',
+        ])->assertStatus(422);
+
+        $this->api($this->tokenAdminA)->patchJson('/api/v1/organizacion', [
+            'icon' => 'balance',
+        ])->assertOk()
+            ->assertJsonPath('data.icon', 'balance')
+            ->assertJsonPath('data.name', $this->orgA->name);
+
+        $this->assertSame('balance', $this->orgA->fresh()->icon);
+        $this->assertSame('building', $this->orgB->fresh()->iconKey());
+
+        $this->postJson('/api/v1/auth/login', [
+            'email' => $this->adminA->email,
+            'password' => 'correct-horse-battery',
+        ])->assertOk()->assertJsonPath('organization.icon', 'balance');
+    }
+
     public function test_registration_creates_new_organization_and_rejects_join_attempts(): void
     {
         $this->postJson('/api/v1/auth/registrar', [

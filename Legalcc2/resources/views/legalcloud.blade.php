@@ -122,6 +122,7 @@
                     <li><i data-icon="check"></i>Biblioteca de documentos</li>
                     <li><i data-icon="check"></i>Un espacio de trabajo</li>
                     <li><i data-icon="check"></i>Hasta 3 cuentas</li>
+                    <li><i data-icon="check"></i>Hasta 1 GB de almacenamiento</li>
                     <li><i data-icon="check"></i>Soporte por correo</li>
                 </ul>
                 <button class="landing-btn landing-btn-ghost" type="button" data-open-login>Iniciar sesión</button>
@@ -154,6 +155,59 @@
             </article>
         </div>
     </section>
+    <section class="landing-story" id="recorrido" data-landing-story aria-labelledby="recorrido-title">
+        <div class="landing-story-pin">
+            <div class="landing-story-copy">
+                <p class="landing-kicker is-badge"><i data-icon="file"></i>Ejemplo</p>
+                <h2 id="recorrido-title" data-story-title>Abres el PDF del expediente</h2>
+                <p data-story-text>El archivo se ve en el visor, con la página y el fragmento que vas a consultar.</p>
+                <ol class="landing-story-steps">
+                    <li class="is-active" data-story-step="0"><strong>1</strong><span>Vista del PDF</span></li>
+                    <li data-story-step="1"><strong>2</strong><span>Pregunta al asistente</span></li>
+                    <li data-story-step="2"><strong>3</strong><span>Respuesta con cita</span></li>
+                </ol>
+            </div>
+            <div class="landing-story-stage" aria-live="polite">
+                <article class="story-frame is-active" data-story-frame="0">
+                    <header class="story-appbar"><span class="story-dot"></span><span>contrato-arrendamiento.pdf</span><em>Pág. 2</em></header>
+                    <div class="story-sheet">
+                        <p class="story-kicker">Cláusula 4 · Plazos</p>
+                        <h3>Contrato de arrendamiento</h3>
+                        <p>El arrendatario deberá comunicar cualquier observación por escrito.</p>
+                        <p class="story-highlight">El plazo para contestar es de quince días hábiles contados desde la notificación.</p>
+                        <p>Vencido ese término, se tendrá por aceptado lo comunicado.</p>
+                    </div>
+                </article>
+                <article class="story-frame" data-story-frame="1">
+                    <header class="story-appbar"><span class="story-dot"></span><span>Asistente · contrato-arrendamiento.pdf</span></header>
+                    <div class="story-split">
+                        <div class="story-sheet is-compact">
+                            <p class="story-highlight">…quince días hábiles contados desde la notificación.</p>
+                            <small>Página 2 · cláusula 4</small>
+                        </div>
+                        <div class="story-chat">
+                            <p class="story-bubble is-user">¿Cuál es el plazo para contestar?</p>
+                            <p class="story-bubble is-pending">Buscando en el PDF…</p>
+                        </div>
+                    </div>
+                </article>
+                <article class="story-frame" data-story-frame="2">
+                    <header class="story-appbar"><span class="story-dot"></span><span>Asistente · contrato-arrendamiento.pdf</span></header>
+                    <div class="story-split">
+                        <div class="story-sheet is-compact">
+                            <p class="story-highlight">El plazo para contestar es de quince días hábiles.</p>
+                            <small>Página 2 · cláusula 4</small>
+                        </div>
+                        <div class="story-chat">
+                            <p class="story-bubble is-user">¿Cuál es el plazo para contestar?</p>
+                            <p class="story-bubble is-ai">Son quince días hábiles desde la notificación, según la cláusula 4.</p>
+                            <p class="story-cite"><i data-icon="file"></i> contrato-arrendamiento.pdf · pág. 2</p>
+                        </div>
+                    </div>
+                </article>
+            </div>
+        </div>
+    </section>
     <footer class="landing-footer" id="contacto">
         <a class="brand landing-brand" href="#inicio" aria-label="LegalCloud AI, inicio"><span class="brand-mark">lc<span>.</span></span><span class="brand-name">legalcloud<span>AI</span></span></a>
         <p>Innovación y tecnología al servicio de la justicia</p>
@@ -179,12 +233,12 @@
         <a class="brand" href="/" aria-label="LegalCloud AI, inicio"><span class="brand-mark">lc<span>.</span></span><span class="brand-name">legalcloud<span>AI</span></span></a>
         <div class="tenant-block" aria-label="Institución y sesión">
             <div class="workspace-switcher" title="Institución contratante y su espacio de trabajo">
-                <span class="workspace-avatar" aria-hidden="true"><i data-icon="building"></i></span>
+                <span class="workspace-mark" data-workspace-mark aria-hidden="true"><i data-icon="building" data-workspace-icon></i></span>
                 <span class="workspace-copy">
                     <strong data-workspace-name>Tu institución</strong>
-                    <small>Institución · Espacio de trabajo</small>
+                    <small data-workspace-meta>Espacio de trabajo</small>
                 </span>
-                <span class="workspace-caret" aria-hidden="true"><i data-icon="chevron-up-down"></i></span>
+                <span class="workspace-plan" data-workspace-plan>Free</span>
             </div>
             <div class="tenant-divider" aria-hidden="true"></div>
             <button class="profile-button" type="button" data-nav="settings" title="Usuario en sesión y rol en la institución">

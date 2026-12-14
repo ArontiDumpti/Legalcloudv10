@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Domain\Tenancy\BelongsToOrganizationScope;
+use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -10,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable(['organization_id', 'name', 'description', 'color', 'active'])]
 class Category extends Model
 {
-    use HasUuids;
+    use BelongsToTenant, HasUuids;
 
     protected function casts(): array
     {
@@ -19,11 +21,13 @@ class Category extends Model
 
     public function cases(): HasMany
     {
-        return $this->hasMany(LegalCase::class);
+        return $this->hasMany(LegalCase::class)
+            ->withoutGlobalScope(BelongsToOrganizationScope::NAME);
     }
 
     public function documents(): HasMany
     {
-        return $this->hasMany(Document::class);
+        return $this->hasMany(Document::class)
+            ->withoutGlobalScope(BelongsToOrganizationScope::NAME);
     }
 }

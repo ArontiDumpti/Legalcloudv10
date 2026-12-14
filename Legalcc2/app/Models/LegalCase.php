@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Domain\Tenancy\BelongsToOrganizationScope;
+use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -14,7 +16,7 @@ use Illuminate\Support\Facades\Crypt;
 #[Fillable(['organization_id', 'category_id', 'owner_id', 'reference', 'reference_hash', 'title', 'description', 'status'])]
 class LegalCase extends Model
 {
-    use HasUuids, SoftDeletes;
+    use BelongsToTenant, HasUuids, SoftDeletes;
 
     protected function casts(): array
     {
@@ -83,11 +85,14 @@ class LegalCase extends Model
 
     public function category(): BelongsTo
     {
-        return $this->belongsTo(Category::class);
+        return $this->belongsTo(Category::class)
+            ->withoutGlobalScope(BelongsToOrganizationScope::NAME);
     }
 
     public function documents(): HasMany
     {
-        return $this->hasMany(Document::class, 'case_id');
+        // case_id FK bounds the set; avoid $this->organization_id (breaks eager loads).
+        return $this->hasMany(Document::class, 'case_id')
+            ->withoutGlobalScope(BelongsToOrganizationScope::NAME);
     }
 }

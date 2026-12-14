@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Domain\Tenancy\BelongsToOrganizationScope;
+use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -13,7 +15,7 @@ use Illuminate\Support\Facades\Crypt;
 #[Fillable(['organization_id', 'user_id', 'case_id', 'title'])]
 class Conversation extends Model
 {
-    use HasUuids;
+    use BelongsToTenant, HasUuids;
 
     protected function casts(): array
     {
@@ -33,7 +35,9 @@ class Conversation extends Model
 
     public function messages(): HasMany
     {
-        return $this->hasMany(AssistantMessage::class)->orderBy('created_at');
+        return $this->hasMany(AssistantMessage::class)
+            ->withoutGlobalScope(BelongsToOrganizationScope::NAME)
+            ->orderBy('created_at');
     }
 
     public function user(): BelongsTo

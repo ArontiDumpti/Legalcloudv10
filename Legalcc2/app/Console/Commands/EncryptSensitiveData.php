@@ -57,7 +57,7 @@ class EncryptSensitiveData extends Command
         ];
 
         try {
-            DocumentVersion::query()
+            DocumentVersion::queryWithoutTenant()
                 ->where(fn ($query) => $query->where('file_encryption_version', 0)
                     ->orWhere('content_encryption_version', 0)
                     ->orWhere('file_name_encryption_version', 0))
@@ -88,22 +88,23 @@ class EncryptSensitiveData extends Command
                     }
                 });
 
-            $counts['caseReferences'] = $this->encryptRows(LegalCase::query()->where('reference_encryption_version', 0), 'reference', $dryRun);
-            $counts['caseTitles'] = $this->encryptRows(LegalCase::query()->where('title_encryption_version', 0), 'title', $dryRun);
-            $counts['caseDescriptions'] = $this->encryptRows(LegalCase::query()->where('description_encryption_version', 0)->whereNotNull('description'), 'description', $dryRun);
-            $counts['documentTitles'] = $this->encryptRows(Document::query()->where('title_encryption_version', 0), 'title', $dryRun);
-            $counts['documentDescriptions'] = $this->encryptRows(Document::query()->where('description_encryption_version', 0)->whereNotNull('description'), 'description', $dryRun);
+            // CLI backfill is cross-tenant by design; bypass the request TenantContext scope.
+            $counts['caseReferences'] = $this->encryptRows(LegalCase::queryWithoutTenant()->where('reference_encryption_version', 0), 'reference', $dryRun);
+            $counts['caseTitles'] = $this->encryptRows(LegalCase::queryWithoutTenant()->where('title_encryption_version', 0), 'title', $dryRun);
+            $counts['caseDescriptions'] = $this->encryptRows(LegalCase::queryWithoutTenant()->where('description_encryption_version', 0)->whereNotNull('description'), 'description', $dryRun);
+            $counts['documentTitles'] = $this->encryptRows(Document::queryWithoutTenant()->where('title_encryption_version', 0), 'title', $dryRun);
+            $counts['documentDescriptions'] = $this->encryptRows(Document::queryWithoutTenant()->where('description_encryption_version', 0)->whereNotNull('description'), 'description', $dryRun);
             $counts['userNames'] = $this->encryptRows(User::query()->where('name_encryption_version', 0), 'name', $dryRun);
             $counts['userEmails'] = $this->encryptRows(User::query()->where('email_encryption_version', 0), 'email', $dryRun);
-            $counts['conversationTitles'] = $this->encryptRows(Conversation::query()->where('title_encryption_version', 0), 'title', $dryRun);
-            $counts['jobResults'] = $this->encryptRows(ProcessingJob::query()->where('result_encryption_version', 0)->whereNotNull('result_text'), 'result_text', $dryRun);
-            $counts['chunks'] = $this->encryptRows(DocumentChunk::query()->where('encryption_version', 0), 'content', $dryRun);
-            $counts['messages'] = $this->encryptRows(AssistantMessage::query()->where('content_encryption_version', 0), 'content', $dryRun);
-            $counts['citations'] = $this->encryptRows(Citation::query()->where('encryption_version', 0), 'excerpt', $dryRun);
-            $counts['notificationTitles'] = $this->encryptRows(UserNotification::query()->where('title_encryption_version', 0), 'title', $dryRun);
-            $counts['notificationBodies'] = $this->encryptRows(UserNotification::query()->where('body_encryption_version', 0)->whereNotNull('body'), 'body', $dryRun);
-            $counts['auditChanges'] = $this->encryptRows(AuditEvent::query()->whereNull('encrypted_changes')->whereNotNull('changes'), 'changes', $dryRun);
-            $counts['auditIps'] = $this->encryptRows(AuditEvent::query()->whereNull('encrypted_ip_address')->whereNotNull('ip_address'), 'ip_address', $dryRun);
+            $counts['conversationTitles'] = $this->encryptRows(Conversation::queryWithoutTenant()->where('title_encryption_version', 0), 'title', $dryRun);
+            $counts['jobResults'] = $this->encryptRows(ProcessingJob::queryWithoutTenant()->where('result_encryption_version', 0)->whereNotNull('result_text'), 'result_text', $dryRun);
+            $counts['chunks'] = $this->encryptRows(DocumentChunk::queryWithoutTenant()->where('encryption_version', 0), 'content', $dryRun);
+            $counts['messages'] = $this->encryptRows(AssistantMessage::queryWithoutTenant()->where('content_encryption_version', 0), 'content', $dryRun);
+            $counts['citations'] = $this->encryptRows(Citation::queryWithoutTenant()->where('encryption_version', 0), 'excerpt', $dryRun);
+            $counts['notificationTitles'] = $this->encryptRows(UserNotification::queryWithoutTenant()->where('title_encryption_version', 0), 'title', $dryRun);
+            $counts['notificationBodies'] = $this->encryptRows(UserNotification::queryWithoutTenant()->where('body_encryption_version', 0)->whereNotNull('body'), 'body', $dryRun);
+            $counts['auditChanges'] = $this->encryptRows(AuditEvent::queryWithoutTenant()->whereNull('encrypted_changes')->whereNotNull('changes'), 'changes', $dryRun);
+            $counts['auditIps'] = $this->encryptRows(AuditEvent::queryWithoutTenant()->whereNull('encrypted_ip_address')->whereNotNull('ip_address'), 'ip_address', $dryRun);
         } catch (Throwable $exception) {
             $this->error('Encryption backfill stopped; rerun after fixing the reported storage or key issue.');
             report($exception);

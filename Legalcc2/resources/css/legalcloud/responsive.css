@@ -105,7 +105,7 @@
 
 @media (max-height: 820px) {
 	.sidebar { padding: 14px 12px 10px; }
-	.workspace-switcher { margin: 12px 2px 10px; }
+	.tenant-block { margin: 12px 2px 10px; }
 	.secure-note { display: none; }
 	.nav-link { min-height: 38px; }
 	.nav-label-spaced { margin-top: 10px; }
@@ -113,10 +113,11 @@
 
 @media (max-height: 680px) {
 	.brand-name { font-size: 16px; }
-	.workspace-switcher { margin: 8px 2px; padding: 8px; }
+	.tenant-block { margin: 8px 2px; padding: 6px; }
+	.workspace-switcher,
+	.tenant-block .profile-button { padding: 8px; }
 	.nav-link { min-height: 34px; gap: 10px; }
 	.nav-link span:nth-child(2) { font-size: 14px; }
-	.profile-button { padding: 6px; }
 	.logout-link { min-height: 36px; }
 }
 

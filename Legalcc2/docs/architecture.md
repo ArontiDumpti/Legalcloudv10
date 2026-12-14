@@ -12,7 +12,7 @@
 
 ## Aislamiento y almacenamiento
 
-Cada usuario pertenece a una organización. El tenant se resuelve desde el usuario autenticado, no desde un ID elegido por el cliente. Las consultas de expedientes, documentos y conversaciones se acotan en servidor. Los originales viven en el disco privado y las descargas usan enlaces temporales.
+Cada usuario pertenece a una organización (sin multi-membership). El tenant se resuelve desde el usuario autenticado vía `TenantContext` / `BindTenantContext`, nunca desde un ID elegido por el cliente. Eloquent usa `BelongsToTenant` (fail-closed) y `SoftBelongsToTenant` en `User`. Tablas hijas denormalizan `organization_id` con `EnforcesParentOrganization`. Los originales viven en el disco privado bajo `organizations/{organization_id}/...`. Detalle de la auditoría final: [multitenancy-paso8.md](multitenancy-paso8.md).
 
 ## Flujo documental e IA
 

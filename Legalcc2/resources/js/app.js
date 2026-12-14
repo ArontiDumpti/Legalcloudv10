@@ -156,6 +156,8 @@ document.addEventListener('click',async(event)=>{
 	if(readNotification){if(apiMode!=='demo'){try{await request(paths.notificationRead(readNotification.dataset.notificationRead),{method:'POST'});await loadApiCollections();}catch{toast('No se pudo marcar la notificación.');}}return;}
 	const settingsSection=event.target.closest('button[data-settings-section]');
 	if(settingsSection){state.settingsSection=settingsSection.dataset.settingsSection;state.view='settings';const next=state.settingsSection==='password'?'/settings/password':state.settingsSection==='appearance'?'/settings/appearance':'/settings/profile';if(location.pathname!==next)history.pushState({view:'settings'},'',next);render();return;}
+	const paletteChoice=event.target.closest('[data-palette-choice]');
+	if(paletteChoice){applyColorPalette(paletteChoice.dataset.paletteChoice);if(state.view==='settings')render();toast('Paleta de color aplicada.');return;}
 	if(event.target.closest('[data-delete-profile]')){if(apiMode==='demo')return toast('En el modo de demostración la cuenta es de ejemplo.');if(!window.confirm('¿Suspender tu cuenta? Tendrás que pedir a un administrador que la reactive.'))return;try{await webRequest('/settings/profile',{method:'DELETE'});}catch{}clearSession();showLanding();return;}
 	const pickCase=event.target.closest('[data-assistant-case]');
 	if(pickCase){
@@ -266,7 +268,7 @@ document.addEventListener('change',(event)=>{
 			.finally(()=>{select.disabled=false;});
 	}
 	if(event.target.matches('[data-user-role]')){const select=event.target;if(!can('users.manage')||apiMode==='demo')return toast('En el modo de demostración los roles son de ejemplo.');request(`${paths.user(select.dataset.userRole)}/roles`,{method:'PUT',body:JSON.stringify({roles:[select.value]})}).then(()=>loadApiCollections()).then(()=>toast('Rol actualizado.')).catch(()=>{toast('No se pudo cambiar el rol.');loadApiCollections();});}
-	if(event.target.matches('[data-appearance]')){localStorage.setItem('legalcloud.appearance',event.target.value);document.documentElement.dataset.theme=event.target.value;toast('Apariencia guardada en este navegador.');}
+	if(event.target.matches('[data-appearance]')){applyAppearanceMode(event.target.value);toast('Modo de apariencia guardado.');}
 });
 document.addEventListener('submit',async(event)=>{
 	if(event.target.matches('[data-login-form]')){
@@ -289,7 +291,8 @@ document.addEventListener('submit',async(event)=>{
 		try{await webRequest('/settings/password',{method:'PUT',body:JSON.stringify(Object.fromEntries(new FormData(event.target)))});event.target.reset();toast('Contraseña actualizada.');}catch{toast('No se pudo cambiar la contraseña. Revisa la actual y que la nueva tenga al menos 12 caracteres.');}
 	}
 	if(event.target.matches('[data-user-form]')){
-		event.preventDefault();const form=event.target,payload=Object.fromEntries(new FormData(form));
+		event.preventDefault();const form=event.target,raw=Object.fromEntries(new FormData(form));
+		const payload={name:raw.name,email:raw.email,password:raw.password,role:raw.role};
 		try{await request(paths.users,{method:'POST',body:JSON.stringify(payload)});form.closest('dialog').close();form.reset();toast('Usuario creado.');await loadApiCollections();}catch{toast('No se pudo crear el usuario. Revisa el correo y que la contraseña tenga al menos 12 caracteres.');}
 	}
 	if(event.target.matches('[data-case-form]')){
@@ -360,12 +363,40 @@ function bindLandingNav() {
 	sync();
 	window.addEventListener('scroll', sync, { passive: true });
 }
+const appearanceModes = new Set(['system', 'light', 'dark']);
+const colorPalettes = new Set(['bosque', 'atlantico', 'onix', 'borgona', 'cobre']);
+
+function applyAppearanceMode(mode) {
+	const next = appearanceModes.has(mode) ? mode : 'system';
+	localStorage.setItem('legalcloud.appearance', next);
+	document.documentElement.dataset.theme = next;
+	syncThemeColorMeta();
+}
+
+function applyColorPalette(palette) {
+	const next = colorPalettes.has(palette) ? palette : 'bosque';
+	localStorage.setItem('legalcloud.palette', next);
+	document.documentElement.dataset.palette = next;
+	syncThemeColorMeta();
+}
+
+function syncThemeColorMeta() {
+	const meta = document.querySelector('meta[name="theme-color"]');
+	if (!meta) return;
+	const canvas = getComputedStyle(document.documentElement).getPropertyValue('--canvas').trim();
+	if (canvas) meta.setAttribute('content', canvas);
+}
+
+function restoreAppearancePreferences() {
+	applyAppearanceMode(localStorage.getItem('legalcloud.appearance') || document.documentElement.dataset.theme || 'system');
+	applyColorPalette(localStorage.getItem('legalcloud.palette') || document.documentElement.dataset.palette || 'bosque');
+}
+
 function boot(){
 	drawIcons();
 	bindLandingNav();
 	state.settingsSection = document.documentElement.dataset.initialSettingsSection || 'profile';
-	const savedTheme = localStorage.getItem('legalcloud.appearance');
-	if (savedTheme) document.documentElement.dataset.theme = savedTheme;
+	restoreAppearancePreferences();
 	window.addEventListener('popstate', () => { const view = viewFromPath(location.pathname); if (view) changeView(view, false); });
 	if(apiMode==='demo'){applyInitialView();showGate('app');paintChrome();render();return;}
 	cases.length=0;documents.length=0;users.length=0;categories.length=0;

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -11,7 +12,7 @@ use Illuminate\Support\Facades\Crypt;
 #[Fillable(['organization_id', 'actor_id', 'action', 'resource_type', 'resource_id', 'changes', 'ip_address', 'occurred_at'])]
 class AuditEvent extends Model
 {
-    use HasUuids;
+    use BelongsToTenant, HasUuids;
 
     public $timestamps = false;
 

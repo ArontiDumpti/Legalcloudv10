@@ -100,7 +100,7 @@ class SensitiveDataEncryptionTest extends TestCase
         $this->assertSame($plaintextFile, $provider->receivedContents);
         $this->assertFileDoesNotExist($provider->temporaryPath);
         $this->assertSame('El documento permite quince días.', $version->fresh()->extracted_text);
-        $chunk = DocumentChunk::query()->firstOrFail();
+        $chunk = DocumentChunk::queryWithoutTenant()->firstOrFail();
         $encryptedChunk = DB::table('document_chunks')->where('id', $chunk->id)->value('content');
         $this->assertNotSame($chunk->content, $encryptedChunk);
         $this->assertSame('El documento permite quince días.', $chunk->content);

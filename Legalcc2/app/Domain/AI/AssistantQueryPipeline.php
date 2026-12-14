@@ -3,6 +3,7 @@
 namespace App\Domain\AI;
 
 use App\Domain\Access\RecordScope;
+use App\Domain\Tenancy\TenantContext;
 use App\Models\LegalCase;
 use App\Models\User;
 use Illuminate\Validation\ValidationException;
@@ -75,11 +76,12 @@ class AssistantQueryPipeline
         }
 
         $allowExternalLegal = $this->requestsExternalLegalKnowledge($question);
+        $organizationId = app(TenantContext::class)->assertOrganization($user->organization_id);
 
         // 4–9. Embedding, búsqueda semántica/híbrida, filtros y LLM.
         $result = $this->rag->answer(
             $question,
-            $user->organization_id,
+            $organizationId,
             $filters,
             $mode,
             $allowExternalLegal,

@@ -5,6 +5,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#f4f5ef">
     <title>LegalCloud AI | Gestión documental</title>
+    <script>
+        (function () {
+            try {
+                var theme = localStorage.getItem('legalcloud.appearance') || 'system';
+                var palette = localStorage.getItem('legalcloud.palette') || 'bosque';
+                document.documentElement.dataset.theme = theme;
+                document.documentElement.dataset.palette = palette;
+            } catch (e) {}
+        })();
+    </script>
     <link rel="preconnect" href="https://fonts.bunny.net">
     <link href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600|instrument-serif:400" rel="stylesheet">
     <link rel="stylesheet" href="{{ mix('css/app.css') }}">
@@ -151,7 +161,25 @@
     <div class="mobile-scrim" data-scrim></div>
     <aside class="sidebar" id="sidebar">
         <a class="brand" href="/" aria-label="LegalCloud AI, inicio"><span class="brand-mark">lc<span>.</span></span><span class="brand-name">legalcloud<span>AI</span></span></a>
-        <div class="workspace-switcher"><span class="workspace-avatar" data-workspace-avatar>N</span><span class="workspace-copy"><strong data-workspace-name>Tu organización</strong><small>Espacio de trabajo</small></span></div>
+        <div class="tenant-block" aria-label="Institución y sesión">
+            <div class="workspace-switcher" title="Institución contratante y su espacio de trabajo">
+                <span class="workspace-avatar" aria-hidden="true"><i data-icon="building"></i></span>
+                <span class="workspace-copy">
+                    <strong data-workspace-name>Tu institución</strong>
+                    <small>Institución · Espacio de trabajo</small>
+                </span>
+                <span class="workspace-caret" aria-hidden="true"><i data-icon="chevron-up-down"></i></span>
+            </div>
+            <div class="tenant-divider" aria-hidden="true"></div>
+            <button class="profile-button" type="button" data-nav="settings" title="Usuario en sesión y rol en la institución">
+                <span class="profile-avatar" data-profile-avatar aria-hidden="true">LC</span>
+                <span class="profile-copy">
+                    <strong data-profile-name>Usuario</strong>
+                    <small data-profile-role>Rol en la institución</small>
+                </span>
+                <span class="profile-caret" aria-hidden="true"><i data-icon="chevron-down"></i></span>
+            </button>
+        </div>
         <nav class="side-nav" aria-label="Navegación principal">
             <p class="nav-label">ESPACIO DE TRABAJO</p>
             <button class="nav-link is-active" data-nav="dashboard"><i data-icon="grid"></i><span>Resumen</span></button>
@@ -168,14 +196,13 @@
         </nav>
         <div class="sidebar-bottom">
             <div class="secure-note"><span class="secure-icon"><i data-icon="shield"></i></span><span><strong>Espacio protegido</strong><small>Trazabilidad activa</small></span><span class="secure-dot"></span></div>
-            <button class="profile-button" type="button" data-nav="settings"><span class="profile-avatar" data-profile-avatar>LC</span><span class="profile-copy"><strong data-profile-name>Cuenta</strong><small data-profile-role>Sesión</small></span></button>
             <button class="nav-link logout-link" type="button" data-logout><i data-icon="close"></i><span>Cerrar sesión</span></button>
         </div>
     </aside>
     <main class="main-area">
         <header class="topbar">
             <button class="icon-button menu-toggle" type="button" aria-label="Abrir menú" data-menu-toggle><i data-icon="menu"></i></button>
-            <div class="breadcrumbs"><span data-org-label>Tu organización</span><i data-icon="chevron-right"></i><strong data-breadcrumb>Resumen</strong></div>
+            <div class="breadcrumbs"><span class="breadcrumb-kind">Institución</span><span data-org-label>Tu institución</span><i data-icon="chevron-right"></i><strong data-breadcrumb>Resumen</strong></div>
             <div class="topbar-actions">
                 <label class="global-search"><i data-icon="search"></i><input type="search" placeholder="Buscar expedientes o documentos" aria-label="Buscar expedientes o documentos" data-global-search><kbd>/</kbd></label>
                 <button class="icon-button notification-button" type="button" aria-label="Notificaciones" title="Notificaciones" data-notifications><i data-icon="bell"></i><span class="notification-dot"></span></button>

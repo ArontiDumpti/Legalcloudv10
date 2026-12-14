@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Domain\Tenancy\BelongsToOrganizationScope;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -24,11 +25,14 @@ class Organization extends Model
 
     public function cases(): HasMany
     {
-        return $this->hasMany(LegalCase::class);
+        // FK organization_id already bounds the set; skip request TenantContext scope.
+        return $this->hasMany(LegalCase::class)
+            ->withoutGlobalScope(BelongsToOrganizationScope::NAME);
     }
 
     public function documents(): HasMany
     {
-        return $this->hasMany(Document::class);
+        return $this->hasMany(Document::class)
+            ->withoutGlobalScope(BelongsToOrganizationScope::NAME);
     }
 }

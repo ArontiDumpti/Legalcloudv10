@@ -2,6 +2,7 @@
 
 namespace App\Domain\Documents;
 
+use App\Domain\Tenancy\TenantContext;
 use App\Http\Resources\Api\V1\DocumentResource;
 use App\Models\Document;
 use App\Models\DocumentChunk;
@@ -12,6 +13,8 @@ class DocumentTextSearch
     /** @return array{data: list<array<string, mixed>>, meta: array<string, int>} */
     public function search(string $term, string $organizationId, array $filters, int $page, int $perPage): array
     {
+        $organizationId = app(TenantContext::class)->assertOrganization($organizationId);
+
         $hits = [];
         $metadataDocuments = $this->filteredDocuments($organizationId, $filters)
             ->with('currentVersion')
@@ -28,6 +31,7 @@ class DocumentTextSearch
         // Chunks are decrypted by their model accessor only after tenant/version filtering in SQL.
         $chunks = DocumentChunk::query()
             ->with('version.document.currentVersion')
+            ->where('organization_id', $organizationId)
             ->whereHas('version.document', function (Builder $documents) use ($organizationId, $filters): void {
                 $documents->where('organization_id', $organizationId)
                     ->whereColumn('documents.current_version_id', 'document_versions.id')

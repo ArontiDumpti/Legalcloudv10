@@ -29,6 +29,9 @@ class StoreUserRequest extends FormRequest
             ],
             'password' => ['required', 'string', 'min:12', 'max:255'],
             'role' => ['required', Rule::in(['administrator', 'records_manager', 'analyst', 'consultant'])],
+            // Tenant is always the caller's organization; never accept client-supplied membership.
+            'organization_id' => ['prohibited'],
+            'organizationId' => ['prohibited'],
         ];
     }
 }

@@ -6,6 +6,7 @@ use App\Domain\AI\Contracts\OcrProvider;
 use App\Domain\AI\OcrExtractionFailed;
 use App\Domain\AI\ProviderNotConfigured;
 use App\Domain\Documents\DocumentChunker;
+use App\Domain\Tenancy\TenantContext;
 use App\Models\Document;
 use App\Models\DocumentChunk;
 use App\Models\DocumentVersion;
@@ -33,83 +34,90 @@ class ProcessDocumentOcr implements ShouldQueue
 
     public function handle(OcrProvider $ocr): void
     {
-        $job = ProcessingJob::query()->findOrFail($this->processingJobId);
-        $version = DocumentVersion::query()->findOrFail($job->document_version_id);
-        $job->update(['status' => 'processing', 'progress' => 10, 'started_at' => now()]);
-        $temporaryPath = null;
+        $job = ProcessingJob::queryWithoutTenant()->findOrFail($this->processingJobId);
+        $tenant = app(TenantContext::class);
 
-        try {
-            $storedContents = Storage::disk($version->disk)->get($version->path);
-            $contents = (int) $version->file_encryption_version >= 1
-                ? Crypt::decryptString($storedContents)
-                : $storedContents;
-            $temporaryPath = tempnam(storage_path('app/private'), '.ocr-');
-            if ($temporaryPath === false || file_put_contents($temporaryPath, $contents) === false) {
-                throw new \RuntimeException('Unable to prepare a private temporary file for OCR.');
-            }
-            @chmod($temporaryPath, 0600);
+        $tenant->runAs($job->organization_id, function () use ($ocr, $job): void {
+            $version = DocumentVersion::query()->findOrFail($job->document_version_id);
+            $job->update(['status' => 'processing', 'progress' => 10, 'started_at' => now()]);
+            $temporaryPath = null;
 
-            $result = $ocr->extract($temporaryPath, $version->mime_type);
-            if (trim($result['text']) === '') {
-                throw new OcrExtractionFailed('No se encontró texto extraíble.');
-            }
-            $version->update(['extracted_text' => $result['text']]);
+            try {
+                $storedContents = Storage::disk($version->disk)->get($version->path);
+                $contents = (int) $version->file_encryption_version >= 1
+                    ? Crypt::decryptString($storedContents)
+                    : $storedContents;
+                $temporaryPath = tempnam(storage_path('app/private'), '.ocr-');
+                if ($temporaryPath === false || file_put_contents($temporaryPath, $contents) === false) {
+                    throw new \RuntimeException('Unable to prepare a private temporary file for OCR.');
+                }
+                @chmod($temporaryPath, 0600);
 
-            DocumentChunk::query()->where('document_version_id', $version->id)->delete();
-            foreach ((new DocumentChunker())->fromPages($result['pages']) as $chunk) {
-                DocumentChunk::query()->create([
-                    'document_version_id' => $version->id,
-                    'chunk_index' => $chunk['chunk_index'],
-                    'page' => $chunk['page'],
-                    'content' => $chunk['content'],
-                ]);
-            }
+                $result = $ocr->extract($temporaryPath, $version->mime_type);
+                if (trim($result['text']) === '') {
+                    throw new OcrExtractionFailed('No se encontró texto extraíble.');
+                }
+                $version->update(['extracted_text' => $result['text']]);
 
-            $job->update(['status' => 'completed', 'progress' => 100, 'result_text' => $result['text'], 'completed_at' => now()]);
-            Document::query()->whereKey($job->document_id)->update(['status' => 'indexed']);
-            $this->notifyUploader($job, $version, 'OCR completado', 'El documento ya se puede consultar.');
-            if (config('legalcloud.vector.enabled')) {
-                $embeddingJob = ProcessingJob::query()->create([
-                    'organization_id' => $job->organization_id,
-                    'document_id' => $job->document_id,
-                    'document_version_id' => $version->id,
-                    'type' => 'embedding',
-                    'status' => 'queued',
-                    'progress' => 0,
-                ]);
-                try {
-                    IndexDocumentEmbeddings::dispatch($version->id, $embeddingJob->id);
-                } catch (Throwable) {
-                    // The embedding job records its own failure. OCR text stays indexed.
+                DocumentChunk::query()->where('document_version_id', $version->id)->delete();
+                foreach ((new DocumentChunker())->fromPages($result['pages']) as $chunk) {
+                    DocumentChunk::query()->create([
+                        'organization_id' => $job->organization_id,
+                        'document_version_id' => $version->id,
+                        'chunk_index' => $chunk['chunk_index'],
+                        'page' => $chunk['page'],
+                        'content' => $chunk['content'],
+                    ]);
+                }
+
+                $job->update(['status' => 'completed', 'progress' => 100, 'result_text' => $result['text'], 'completed_at' => now()]);
+                Document::query()->whereKey($job->document_id)->update(['status' => 'indexed']);
+                $this->notifyUploader($job, $version, 'OCR completado', 'El documento ya se puede consultar.');
+                if (config('legalcloud.vector.enabled')) {
+                    $embeddingJob = ProcessingJob::query()->create([
+                        'organization_id' => $job->organization_id,
+                        'document_id' => $job->document_id,
+                        'document_version_id' => $version->id,
+                        'type' => 'embedding',
+                        'status' => 'queued',
+                        'progress' => 0,
+                    ]);
+                    try {
+                        IndexDocumentEmbeddings::dispatch($version->id, $embeddingJob->id);
+                    } catch (Throwable) {
+                        // The embedding job records its own failure. OCR text stays indexed.
+                    }
+                }
+            } catch (ProviderNotConfigured) {
+                $job->update(['status' => 'failed', 'progress' => 0, 'error_code' => 'ocr_provider_unavailable', 'completed_at' => now()]);
+                Document::query()->whereKey($job->document_id)->update(['status' => 'failed']);
+            } catch (OcrExtractionFailed) {
+                $job->update(['status' => 'failed', 'progress' => 0, 'error_code' => 'ocr_no_text', 'completed_at' => now()]);
+                Document::query()->whereKey($job->document_id)->update(['status' => 'failed']);
+                $this->notifyUploader($job, $version, 'OCR sin texto', 'No se encontró texto extraíble en el documento.');
+            } catch (Throwable) {
+                $job->update(['status' => 'failed', 'progress' => 0, 'error_code' => 'ocr_processing_failed', 'completed_at' => now()]);
+                Document::query()->whereKey($job->document_id)->update(['status' => 'failed']);
+                $this->notifyUploader($job, $version, 'OCR no terminó', 'La extracción de texto falló. Puedes reintentarla.');
+            } finally {
+                if (is_string($temporaryPath) && is_file($temporaryPath)) {
+                    unlink($temporaryPath);
                 }
             }
-        } catch (ProviderNotConfigured) {
-            $job->update(['status' => 'failed', 'progress' => 0, 'error_code' => 'ocr_provider_unavailable', 'completed_at' => now()]);
-            Document::query()->whereKey($job->document_id)->update(['status' => 'failed']);
-        } catch (OcrExtractionFailed) {
-            $job->update(['status' => 'failed', 'progress' => 0, 'error_code' => 'ocr_no_text', 'completed_at' => now()]);
-            Document::query()->whereKey($job->document_id)->update(['status' => 'failed']);
-            $this->notifyUploader($job, $version, 'OCR sin texto', 'No se encontró texto extraíble en el documento.');
-        } catch (Throwable) {
-            $job->update(['status' => 'failed', 'progress' => 0, 'error_code' => 'ocr_processing_failed', 'completed_at' => now()]);
-            Document::query()->whereKey($job->document_id)->update(['status' => 'failed']);
-            $this->notifyUploader($job, $version, 'OCR no terminó', 'La extracción de texto falló. Puedes reintentarla.');
-        } finally {
-            if (is_string($temporaryPath) && is_file($temporaryPath)) {
-                unlink($temporaryPath);
-            }
-        }
+        });
     }
 
     public function failed(?Throwable $exception): void
     {
-        $job = ProcessingJob::query()->find($this->processingJobId);
+        $job = ProcessingJob::queryWithoutTenant()->find($this->processingJobId);
         if (! $job) {
             return;
         }
 
-        $job->update(['status' => 'failed', 'error_code' => 'ocr_processing_failed', 'completed_at' => now()]);
-        Document::query()->whereKey($job->document_id)->update(['status' => 'failed']);
+        app(TenantContext::class)->runAs($job->organization_id, function () use ($job): void {
+            $job->update(['status' => 'failed', 'error_code' => 'ocr_processing_failed', 'completed_at' => now()]);
+            Document::query()->whereKey($job->document_id)->update(['status' => 'failed']);
+        });
     }
 
     private function notifyUploader(ProcessingJob $job, DocumentVersion $version, string $title, string $body): void

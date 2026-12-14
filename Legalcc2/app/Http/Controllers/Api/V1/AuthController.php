@@ -20,9 +20,13 @@ class AuthController extends Controller
 {
     public function login(LoginRequest $request, ApiTokenService $tokens, AuditLogger $audit, RoleCatalog $roles): JsonResponse
     {
-        $user = User::query()->where('email_hash', User::emailLookupHash($request->validated('email')))->first();
+        $user = User::queryWithoutTenant()->where('email_hash', User::emailLookupHash($request->validated('email')))->first();
 
-        if (! $user || ! Hash::check($request->validated('password'), $user->password) || $user->status !== 'active' || ! $user->organization) {
+        if (! $user
+            || ! Hash::check($request->validated('password'), $user->password)
+            || $user->status !== 'active'
+            || ! $user->organization
+            || $user->organization->status !== 'active') {
             return response()->json(['code' => 'unauthenticated', 'message' => 'The supplied credentials are invalid.'], 401);
         }
 
@@ -49,9 +53,13 @@ class AuthController extends Controller
             'name' => ['required', 'string', 'min:2', 'max:160'],
             'email' => ['required', 'email', 'max:255'],
             'password' => ['required', 'string', 'min:12', 'max:255'],
+            // Public signup always creates a new organization; never join an existing tenant.
+            'organization_id' => ['prohibited'],
+            'organizationId' => ['prohibited'],
+            'slug' => ['prohibited'],
         ]);
 
-        if (User::query()->where('email_hash', User::emailLookupHash($data['email']))->exists()) {
+        if (User::queryWithoutTenant()->where('email_hash', User::emailLookupHash($data['email']))->exists()) {
             return response()->json(['code' => 'email_taken', 'message' => 'Ya existe una cuenta con ese correo.'], 422);
         }
 
@@ -68,7 +76,7 @@ class AuthController extends Controller
         $user = DB::transaction(function () use ($data, $slug): User {
             $organization = Organization::query()->create(['name' => $data['organization'], 'slug' => $slug]);
 
-            return User::query()->create([
+            return User::queryWithoutTenant()->create([
                 'organization_id' => $organization->id,
                 'name' => $data['name'],
                 'email' => $data['email'],

@@ -5,6 +5,7 @@
 @source '../views/**/*.blade.php';
 
 @import './legalcloud/base.css';
+@import './legalcloud/themes.css';
 @import './legalcloud/shell.css';
 @import './legalcloud/components.css';
 @import './legalcloud/landing.css';

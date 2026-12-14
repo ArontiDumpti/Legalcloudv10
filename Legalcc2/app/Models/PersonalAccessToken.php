@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Domain\Tenancy\BelongsToOrganizationWhenResolvedScope;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -16,6 +17,8 @@ class PersonalAccessToken extends Model
 
     public function user(): BelongsTo
     {
-        return $this->belongsTo(User::class);
+        // Auth bootstrap must not depend on TenantContext from a previous request.
+        return $this->belongsTo(User::class)
+            ->withoutGlobalScope(BelongsToOrganizationWhenResolvedScope::NAME);
     }
 }

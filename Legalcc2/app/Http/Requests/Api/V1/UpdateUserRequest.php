@@ -18,6 +18,10 @@ class UpdateUserRequest extends FormRequest
             'name' => ['sometimes', 'required', 'string', 'min:2', 'max:160'],
             'role' => ['sometimes', 'required', Rule::in(['administrator', 'records_manager', 'analyst', 'consultant'])],
             'status' => ['sometimes', 'required', Rule::in(['active', 'suspended'])],
+            'organization_id' => ['prohibited'],
+            'organizationId' => ['prohibited'],
+            'email' => ['prohibited'],
+            'password' => ['prohibited'],
         ];
     }
 }

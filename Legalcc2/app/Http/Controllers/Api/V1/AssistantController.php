@@ -126,12 +126,14 @@ class AssistantController extends Controller
         }
 
         $question = AssistantMessage::query()->create([
+            'organization_id' => $conversation->organization_id,
             'conversation_id' => $conversation->id,
             'role' => 'user',
             'content' => $data['question'],
             'status' => 'completed',
         ]);
         $answer = AssistantMessage::query()->create([
+            'organization_id' => $conversation->organization_id,
             'conversation_id' => $conversation->id,
             'role' => 'assistant',
             'content' => '',
@@ -193,6 +195,7 @@ class AssistantController extends Controller
                 continue;
             }
             Citation::query()->create([
+                'organization_id' => $conversation->organization_id,
                 'assistant_message_id' => $answer->id,
                 'reference_number' => $citation['reference'] ?? $index + 1,
                 'document_id' => $citation['documentId'],

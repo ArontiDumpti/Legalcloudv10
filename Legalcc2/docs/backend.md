@@ -27,7 +27,7 @@ php artisan legalcloud:bootstrap "Navarro & Asociados" admin@example.com --name=
 
 `POST /api/v1/auth/login` emite un token aleatorio de 256 bits; solo guarda SHA-256 y el token se devuelve una vez. Tiene expiración configurable y se revoca al cerrar sesión. El login limita intentos por usuario/IP. Los roles son `administrator`, `records_manager`, `analyst` y `consultant`.
 
-`auth:api`, `organization.active` y `role` aplican autenticación, tenant activo y permisos. Las consultas se filtran por la organización del usuario autenticado. Las respuestas usan Resources para no serializar secretos ni columnas internas.
+`auth:api`, `organization.active` y `role` aplican autenticación, tenant activo y permisos. Las consultas se filtran por la organización del usuario autenticado (`TenantContext`). Las respuestas usan Resources para no serializar secretos ni columnas internas. Con vectores activos, tras migrar PostgreSQL ejecuta `php artisan legalcloud:repair-vector-tenancy` si hubo datos históricos. Informe Paso 8/8: [multitenancy-paso8.md](multitenancy-paso8.md).
 
 ## Cifrado de datos sensibles
 

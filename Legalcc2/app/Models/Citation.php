@@ -2,6 +2,10 @@
 
 namespace App\Models;
 
+use App\Domain\Tenancy\BelongsToOrganizationScope;
+use App\Domain\Tenancy\ParentOrganizationMismatch;
+use App\Models\Concerns\BelongsToTenant;
+use App\Models\Concerns\EnforcesParentOrganization;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -9,10 +13,10 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\Crypt;
 
-#[Fillable(['assistant_message_id', 'reference_number', 'document_id', 'document_version_id', 'page', 'excerpt', 'relevance'])]
+#[Fillable(['organization_id', 'assistant_message_id', 'reference_number', 'document_id', 'document_version_id', 'page', 'excerpt', 'relevance'])]
 class Citation extends Model
 {
-    use HasUuids;
+    use BelongsToTenant, EnforcesParentOrganization, HasUuids;
 
     protected function casts(): array
     {
@@ -30,8 +34,38 @@ class Citation extends Model
         );
     }
 
+    public function resolveParentOrganizationId(): ?string
+    {
+        $messageId = $this->assistant_message_id;
+        if (! is_string($messageId) || $messageId === '') {
+            return null;
+        }
+
+        $messageOrg = AssistantMessage::queryWithoutTenant()->whereKey($messageId)->value('organization_id');
+        if (! is_string($messageOrg) || $messageOrg === '') {
+            return null;
+        }
+
+        $documentId = $this->document_id;
+        if (is_string($documentId) && $documentId !== '') {
+            $documentOrg = Document::queryWithoutTenant()->whereKey($documentId)->value('organization_id');
+            if (is_string($documentOrg) && $documentOrg !== '' && $documentOrg !== $messageOrg) {
+                throw ParentOrganizationMismatch::for('citations', 'document/conversation');
+            }
+        }
+
+        return $messageOrg;
+    }
+
     public function document(): BelongsTo
     {
-        return $this->belongsTo(Document::class);
+        return $this->belongsTo(Document::class)
+            ->withoutGlobalScope(BelongsToOrganizationScope::NAME);
+    }
+
+    public function message(): BelongsTo
+    {
+        return $this->belongsTo(AssistantMessage::class, 'assistant_message_id')
+            ->withoutGlobalScope(BelongsToOrganizationScope::NAME);
     }
 }

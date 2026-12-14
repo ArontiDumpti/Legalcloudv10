@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Domain\Audit\AuditLogger;
 use App\Domain\Identity\RoleCatalog;
+use App\Domain\Tenancy\TenantContext;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\StoreUserRequest;
 use App\Http\Requests\Api\V1\UpdateUserRequest;
@@ -18,7 +19,9 @@ class UserController extends Controller
 {
     public function index(Request $request)
     {
-        $query = User::query()->where('organization_id', $request->user()->organization_id)
+        $this->authorize('viewAny', User::class);
+        $organizationId = app(TenantContext::class)->assertOrganization($request->user()->organization_id);
+        $query = User::query()->where('organization_id', $organizationId)
             ->when($request->query('role'), fn ($query, $role) => $query->where('role', $role));
         $perPage = min(max((int) $request->query('perPage', 20), 1), 100);
         $page = max((int) $request->query('page', 1), 1);
@@ -45,9 +48,11 @@ class UserController extends Controller
 
     public function store(StoreUserRequest $request, AuditLogger $audit): JsonResponse
     {
+        $this->authorize('create', User::class);
+        $organizationId = app(TenantContext::class)->assertOrganization($request->user()->organization_id);
         $user = User::query()->create([
             ...$request->validated(),
-            'organization_id' => $request->user()->organization_id,
+            'organization_id' => $organizationId,
             'status' => 'active',
         ]);
 
@@ -58,12 +63,16 @@ class UserController extends Controller
 
     public function show(Request $request, string $userId): UserResource
     {
-        return new UserResource($this->findInOrganization($request, $userId));
+        $user = $this->findInOrganization($request, $userId);
+        $this->authorize('view', $user);
+
+        return new UserResource($user);
     }
 
     public function update(UpdateUserRequest $request, string $userId, AuditLogger $audit): UserResource
     {
         $user = $this->findInOrganization($request, $userId);
+        $this->authorize('update', $user);
         $changes = $request->validated();
         abort_if($user->is($request->user()) && ($changes['status'] ?? null) === 'suspended', 422, 'You cannot suspend your own account.');
         $user->fill($changes)->save();
@@ -81,6 +90,7 @@ class UserController extends Controller
                 'message' => 'No puedes eliminar tu propia cuenta.',
             ], 422);
         }
+        $this->authorize('delete', $user);
 
         $audit->record($request, $request->user(), 'user.deleted', 'user', $user->public_id, ['role' => $user->role]);
         LegalCase::query()
@@ -107,10 +117,13 @@ class UserController extends Controller
         $data = $request->validate([
             'roles' => ['required', 'array', 'min:1', 'max:1'],
             'roles.*' => ['required', 'string'],
+            'organization_id' => ['prohibited'],
+            'organizationId' => ['prohibited'],
         ]);
         $roleId = $data['roles'][0];
         $roles->find($roleId, $request->user()->organization);
         $user = $this->findInOrganization($request, $userId);
+        $this->authorize('update', $user);
         abort_if($user->is($request->user()) && $roleId !== 'administrator' && $user->role === 'administrator', 422, 'No puedes quitarte el rol de administrador.');
         $user->forceFill(['role' => $roleId])->save();
         $audit->record($request, $request->user(), 'user.roles_replaced', 'user', $user->public_id, ['role' => $roleId]);
@@ -121,6 +134,7 @@ class UserController extends Controller
     private function changeStatus(Request $request, string $userId, string $status, AuditLogger $audit, string $action): UserResource
     {
         $user = $this->findInOrganization($request, $userId);
+        $this->authorize('update', $user);
         abort_if($user->is($request->user()) && $status === 'suspended', 422, 'No puedes suspender tu propia cuenta.');
         $user->forceFill(['status' => $status])->save();
         $audit->record($request, $request->user(), $action, 'user', $user->public_id, ['status' => $status]);
@@ -130,6 +144,8 @@ class UserController extends Controller
 
     private function findInOrganization(Request $request, string $userId): User
     {
-        return User::query()->where('organization_id', $request->user()->organization_id)->where('public_id', $userId)->firstOrFail();
+        $organizationId = app(TenantContext::class)->assertOrganization($request->user()->organization_id);
+
+        return User::query()->where('organization_id', $organizationId)->where('public_id', $userId)->firstOrFail();
     }
 }

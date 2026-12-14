@@ -11,6 +11,7 @@ use App\Domain\AI\Providers\OpenAiEmbeddingProvider;
 use App\Domain\AI\Providers\OpenAiLlmProvider;
 use App\Domain\AI\Providers\UnavailableEmbeddingProvider;
 use App\Domain\AI\Providers\UnavailableOcrProvider;
+use App\Domain\Tenancy\TenantContext;
 use App\Models\PersonalAccessToken;
 use App\Models\User;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -26,6 +27,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        // Scoped (not singleton): fresh instance per HTTP request / Octane cycle.
+        $this->app->scoped(TenantContext::class, fn (): TenantContext => new TenantContext);
+
         $this->app->bind(OcrProvider::class, function ($app): OcrProvider {
             if (config('legalcloud.ocr.provider') === 'native') {
                 return $app->make(NativeDocumentTextProvider::class);

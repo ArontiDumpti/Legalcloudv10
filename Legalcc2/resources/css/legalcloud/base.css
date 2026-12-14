@@ -1,7 +1,7 @@
 :root {
 	font-family: 'Instrument Sans', 'Segoe UI', sans-serif;
-	color: #202721;
-	background: #f4f5ef;
+	color: var(--ink);
+	background: var(--canvas);
 	font-size: 16px;
 	font-synthesis: none;
 	text-rendering: optimizeLegibility;
@@ -12,6 +12,10 @@
 	--canvas: #f4f5ef;
 	--forest: #263a32;
 	--lime: #d5e87b;
+	--accent-ink: #24382f;
+	--focus: #6f9a62;
+	--sidebar-link: #e4ebe6;
+	--sidebar-count: #d5e0d8;
 	--display: Georgia, 'Times New Roman', serif;
 	--sidebar-width: 288px;
 	--space-page: 40px;
@@ -42,7 +46,7 @@ button:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible {
-	outline: 3px solid #6f9a62;
+	outline: 3px solid var(--focus);
 	outline-offset: 2px;
 }
 

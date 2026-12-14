@@ -11,6 +11,13 @@ export const roleLabel = {
     consultant: 'Usuario consultor',
 };
 
+export const roleDescription = {
+    administrator: 'Administrador de institución',
+    records_manager: 'Responsable del espacio documental',
+    analyst: 'Analista del espacio de trabajo',
+    consultant: 'Consultor del espacio de trabajo',
+};
+
 export const viewNames = {
     dashboard: 'Resumen',
     cases: 'Expedientes',

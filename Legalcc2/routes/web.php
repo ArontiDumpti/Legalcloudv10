@@ -29,7 +29,7 @@ Route::get('/settings/password', [PageController::class, 'password']);
 Route::get('/settings/appearance', [PageController::class, 'appearance']);
 Route::any('/settings', [PageController::class, 'settings']);
 
-Route::middleware(['auth:api', 'organization.active'])->group(function (): void {
+Route::middleware(['auth:api', 'tenant.context'])->group(function (): void {
     Route::post('/usuarios', [UserController::class, 'store'])->middleware('permission:users.manage');
     Route::post('/categorias', [CategoryController::class, 'store'])->middleware('permission:categories.manage');
     Route::post('/expedientes', [CaseController::class, 'store'])->middleware('permission:cases.write');

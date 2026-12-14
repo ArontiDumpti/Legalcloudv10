@@ -131,10 +131,10 @@ class ApiV1Test extends TestCase
             ->assertJsonPath('data.title', 'Resolution test')
             ->assertJsonPath('data.currentVersion.versionNumber', 1);
 
-        $document = Document::query()->where('organization_id', $organization->id)->firstOrFail();
+        $document = Document::queryWithoutTenant()->where('organization_id', $organization->id)->firstOrFail();
         $this->assertSame('Resolution test', $document->title);
         $this->assertNotSame('Resolution test', DB::table('documents')->where('id', $document->id)->value('title'));
-        $version = DocumentVersion::query()->firstOrFail();
+        $version = DocumentVersion::queryWithoutTenant()->firstOrFail();
         Storage::disk('private')->assertExists($version->path);
         $plaintext = Crypt::decryptString(Storage::disk('private')->get($version->path));
         $this->assertSame(hash('sha256', $plaintext), $version->checksum);
@@ -169,7 +169,7 @@ class ApiV1Test extends TestCase
         $this->assertStringContainsString('quince días hábiles', $answer->json('content'));
         $this->assertStringContainsString('[S1]', $answer->json('content'));
 
-        $storedQuestion = AssistantMessage::query()->where('conversation_id', $conversation)->where('role', 'user')->firstOrFail();
+        $storedQuestion = AssistantMessage::queryWithoutTenant()->where('conversation_id', $conversation)->where('role', 'user')->firstOrFail();
         $this->assertSame('¿Qué requisitos establece la norma?', $storedQuestion->content);
         $this->assertDatabaseHas('audit_events', [
             'organization_id' => $organization->id,
@@ -222,7 +222,7 @@ class ApiV1Test extends TestCase
             ->assertJsonPath('citations.0.documentId', $document->id)
             ->assertJsonPath('citations.0.title', 'RAG evidence case');
 
-        $citation = Citation::query()->where('document_id', $document->id)->firstOrFail();
+        $citation = Citation::queryWithoutTenant()->where('document_id', $document->id)->firstOrFail();
         $this->assertSame('La Resolución 118 permite quince días hábiles para responder.', $citation->excerpt);
         $this->assertSame('answer', $provider->mode);
     }

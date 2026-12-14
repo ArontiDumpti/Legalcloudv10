@@ -1,6 +1,6 @@
 import { icon, drawIcons } from './icons';
 import { escapeHtml, formatWhen, initials } from './format';
-import { allowedViews, apiMode, can, cases, roleLabel, state } from './store';
+import { allowedViews, apiMode, can, cases, roleDescription, roleLabel, state } from './store';
 
 export function applyRoleNav() {
 	const allowed = new Set(allowedViews());
@@ -37,14 +37,17 @@ export function showLanding() {
 	showGate('landing');
 }
 export function paintChrome() {
-	const organization = state.organization?.name || 'Tu organización';
+	const organization = state.organization?.name || 'Tu institución';
 	const user = state.user;
+	const roleKey = user?.role || '';
+	const roleName = roleLabel[roleKey] || 'Sin rol';
+	const roleDetail = roleDescription[roleKey] || 'Rol en la institución';
 	document.querySelector('[data-workspace-name]').textContent = organization;
 	document.querySelector('[data-org-label]').textContent = organization;
-	document.querySelector('[data-workspace-avatar]').textContent = organization.slice(0, 1).toUpperCase();
-	document.querySelector('[data-profile-name]').textContent = user?.name || 'Cuenta';
-	document.querySelector('[data-profile-role]').textContent = roleLabel[user?.role] || 'Sesión';
-	document.querySelector('[data-profile-avatar]').textContent = user?.name ? initials(user.name) : 'LC';
+	document.querySelector('[data-profile-name]').textContent = user?.name || 'Usuario en sesión';
+	document.querySelector('[data-profile-role]').textContent = roleDetail !== roleName ? `${roleName} · ${roleDetail}` : roleDetail;
+	const profileAvatar = document.querySelector('[data-profile-avatar]');
+	if (profileAvatar) profileAvatar.textContent = user?.name ? initials(user.name) : 'LC';
 	applyRoleNav();
 	document.querySelector('[data-case-count]').textContent = String(cases.length);
 	document.querySelector('[data-today]').textContent = new Date().toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'short' });
@@ -57,6 +60,7 @@ export function paintChrome() {
 	if (list && apiMode !== 'demo') {
 		list.innerHTML = state.notifications.length ? state.notifications.map((item) => `<div class="notification-item"><span class="notification-icon mint">${icon('scan')}</span><span><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.body || formatWhen(item.createdAt))}</small></span></div>`).join('') : '<div class="empty-state">No hay notificaciones.</div>';
 	}
+	drawIcons(document.querySelector('#sidebar') || document);
 }
 
 export function toast(message) {

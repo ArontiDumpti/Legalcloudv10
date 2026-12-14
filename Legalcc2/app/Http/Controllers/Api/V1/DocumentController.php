@@ -7,6 +7,7 @@ use App\Domain\AI\VectorIndexService;
 use App\Domain\Audit\AuditLogger;
 use App\Domain\Documents\DocumentTextSearch;
 use App\Domain\Documents\HybridSearch;
+use App\Domain\Tenancy\TenantContext;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\SearchRequest;
 use App\Http\Requests\Api\V1\UpdateDocumentRequest;
@@ -48,6 +49,8 @@ class DocumentController extends Controller
 
     public function storeInCase(Request $request, string $caseId, AuditLogger $audit): JsonResponse
     {
+        // Resolve the case inside the caller's tenant before FormRequest validation.
+        app(RecordScope::class)->cases($request->user())->findOrFail($caseId);
         $request->merge(['caseId' => $caseId]);
 
         return $this->store($this->uploadRequest($request), $audit);
@@ -367,10 +370,12 @@ class DocumentController extends Controller
 
     private function uploadRequest(Request $request): UploadDocumentRequest
     {
+        /** @var UploadDocumentRequest $form */
         $form = UploadDocumentRequest::createFrom($request);
         $form->setContainer(app());
         $form->setRedirector(app('redirect'));
         $form->setUserResolver(fn () => $request->user());
+        $form->validateResolved();
 
         return $form;
     }
@@ -395,7 +400,7 @@ class DocumentController extends Controller
             ];
         }
         $data = $narrowed;
-        $organizationId = $user->organization_id;
+        $organizationId = app(TenantContext::class)->assertOrganization($user->organization_id);
         $vectors = app(VectorIndexService::class);
         $textSearch = app(DocumentTextSearch::class);
         $hybrid = app(HybridSearch::class);
@@ -426,6 +431,7 @@ class DocumentController extends Controller
         }
 
         return $document->versions()->create([
+            'organization_id' => $document->organization_id,
             'version_number' => $versionNumber,
             'file_name' => basename($file->getClientOriginalName()),
             'disk' => 'private',

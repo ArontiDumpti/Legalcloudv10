@@ -2,17 +2,21 @@
 
 namespace App\Models;
 
+use App\Domain\Tenancy\BelongsToOrganizationScope;
+use App\Models\Concerns\BelongsToTenant;
+use App\Models\Concerns\EnforcesParentOrganization;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Crypt;
 
-#[Fillable(['document_id', 'version_number', 'file_name', 'disk', 'path', 'mime_type', 'size_bytes', 'checksum', 'change_note', 'uploaded_by', 'extracted_text', 'file_encryption_version'])]
+#[Fillable(['organization_id', 'document_id', 'version_number', 'file_name', 'disk', 'path', 'mime_type', 'size_bytes', 'checksum', 'change_note', 'uploaded_by', 'extracted_text', 'file_encryption_version'])]
 class DocumentVersion extends Model
 {
-    use HasUuids;
+    use BelongsToTenant, EnforcesParentOrganization, HasUuids;
 
     protected function casts(): array
     {
@@ -48,9 +52,28 @@ class DocumentVersion extends Model
         );
     }
 
+    public function resolveParentOrganizationId(): ?string
+    {
+        $documentId = $this->document_id;
+        if (! is_string($documentId) || $documentId === '') {
+            return null;
+        }
+
+        $organizationId = Document::queryWithoutTenant()->whereKey($documentId)->value('organization_id');
+
+        return is_string($organizationId) ? $organizationId : null;
+    }
+
     public function document(): BelongsTo
     {
-        return $this->belongsTo(Document::class);
+        return $this->belongsTo(Document::class)
+            ->withoutGlobalScope(BelongsToOrganizationScope::NAME);
+    }
+
+    public function chunks(): HasMany
+    {
+        return $this->hasMany(DocumentChunk::class)
+            ->withoutGlobalScope(BelongsToOrganizationScope::NAME);
     }
 
     public function uploader(): BelongsTo

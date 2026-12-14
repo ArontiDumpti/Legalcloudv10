@@ -133,7 +133,10 @@ class CaseController extends Controller
         ]);
         $participant = CaseParticipant::query()->firstOrCreate(
             ['case_id' => $case->id, 'user_id' => $data['usuarioId']],
-            ['assigned_by' => $request->user()->public_id],
+            [
+                'organization_id' => $case->organization_id,
+                'assigned_by' => $request->user()->public_id,
+            ],
         );
         $audit->record($request, $request->user(), 'case.participant_assigned', 'case', $case->id, ['usuarioId' => $data['usuarioId']]);
 

@@ -6,10 +6,22 @@ import {
     apiBase, apiMode, can, canAudit, canManageUsers, cases, categories, clearSession, documents, readSession, roleLabel, state, users,
 } from './store';
 
-export async function request(path, options = {}) {
-	const headers = { Accept: 'application/json', ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), ...options.headers };
+function apiHeaders(extra = {}) {
+	const headers = { Accept: 'application/json', ...extra };
+	// Tenant is resolved server-side from the bearer user; never send client org hints.
+	delete headers['X-Organization-Id'];
+	delete headers['X-Tenant-Id'];
+	delete headers['x-organization-id'];
+	delete headers['x-tenant-id'];
 	const token = readSession()?.accessToken;
 	if (token) headers.Authorization = `Bearer ${token}`;
+	return headers;
+}
+export async function request(path, options = {}) {
+	const headers = apiHeaders({
+		...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
+		...options.headers,
+	});
 	const response = await fetch(`${apiBase}${path}`, { ...options, headers });
 	if (response.status === 401 && apiMode !== 'demo') { clearSession(); showAuth(true); }
 	if (!response.ok) throw new Error(`API ${response.status}`);
@@ -17,9 +29,12 @@ export async function request(path, options = {}) {
 }
 export async function webRequest(path, options = {}) {
 	const csrf = decodeURIComponent(document.cookie.split('; ').find((row) => row.startsWith('XSRF-TOKEN='))?.split('=').slice(1).join('=') || '');
-	const headers = { Accept: 'application/json', 'X-XSRF-TOKEN': csrf, 'X-Requested-With': 'XMLHttpRequest', ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), ...options.headers };
-	const token = readSession()?.accessToken;
-	if (token) headers.Authorization = `Bearer ${token}`;
+	const headers = apiHeaders({
+		'X-XSRF-TOKEN': csrf,
+		'X-Requested-With': 'XMLHttpRequest',
+		...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
+		...options.headers,
+	});
 	const response = await fetch(path, { credentials: 'same-origin', ...options, headers });
 	if (response.status === 401 && apiMode !== 'demo') { clearSession(); showAuth(true); }
 	if (!response.ok) throw new Error(`WEB ${response.status}`);

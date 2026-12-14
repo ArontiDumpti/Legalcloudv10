@@ -4,7 +4,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
-use App\Http\Middleware\EnsureActiveOrganization;
+use App\Http\Middleware\BindTenantContext;
 use App\Http\Middleware\RequirePermission;
 use App\Http\Middleware\RequireRole;
 use App\Domain\AI\EmbeddingProviderFailed;
@@ -19,7 +19,8 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
-            'organization.active' => EnsureActiveOrganization::class,
+            'tenant.context' => BindTenantContext::class,
+            'organization.active' => BindTenantContext::class,
             'role' => RequireRole::class,
             'permission' => RequirePermission::class,
         ]);

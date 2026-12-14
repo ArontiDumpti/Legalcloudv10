@@ -4,6 +4,7 @@ namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use App\Domain\Identity\RoleCatalog;
+use App\Models\Concerns\SoftBelongsToTenant;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -21,7 +22,7 @@ use Illuminate\Support\Str;
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, Notifiable;
+    use HasFactory, Notifiable, SoftBelongsToTenant;
 
     protected static function booted(): void
     {
@@ -29,6 +30,13 @@ class User extends Authenticatable
             $user->public_id ??= (string) Str::uuid();
             $user->role ??= 'consultant';
             $user->status ??= 'active';
+        });
+
+        // One organization per user: membership transfers are not supported.
+        static::updating(function (self $user): void {
+            if ($user->isDirty('organization_id')) {
+                throw new \RuntimeException('Users cannot be moved between organizations.');
+            }
         });
     }
 

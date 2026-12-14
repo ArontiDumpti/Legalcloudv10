@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -11,7 +12,7 @@ use Illuminate\Support\Facades\Crypt;
 #[Fillable(['organization_id', 'document_id', 'document_version_id', 'type', 'status', 'progress', 'result_text', 'error_code', 'started_at', 'completed_at'])]
 class ProcessingJob extends Model
 {
-    use HasUuids;
+    use BelongsToTenant, HasUuids;
 
     protected function casts(): array
     {

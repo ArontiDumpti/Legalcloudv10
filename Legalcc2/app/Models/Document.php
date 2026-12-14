@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Domain\Tenancy\BelongsToOrganizationScope;
+use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -14,7 +16,7 @@ use Illuminate\Support\Facades\Crypt;
 #[Fillable(['organization_id', 'case_id', 'category_id', 'current_version_id', 'title', 'description', 'mime_type', 'size_bytes', 'status'])]
 class Document extends Model
 {
-    use HasUuids, SoftDeletes;
+    use BelongsToTenant, HasUuids, SoftDeletes;
 
     protected function casts(): array
     {
@@ -48,21 +50,27 @@ class Document extends Model
 
     public function legalCase(): BelongsTo
     {
-        return $this->belongsTo(LegalCase::class, 'case_id');
+        // Skip TenantContext scope so eager loads work; FK + parent org keep the boundary.
+        return $this->belongsTo(LegalCase::class, 'case_id')
+            ->withoutGlobalScope(BelongsToOrganizationScope::NAME);
     }
 
     public function category(): BelongsTo
     {
-        return $this->belongsTo(Category::class);
+        return $this->belongsTo(Category::class)
+            ->withoutGlobalScope(BelongsToOrganizationScope::NAME);
     }
 
     public function currentVersion(): BelongsTo
     {
-        return $this->belongsTo(DocumentVersion::class, 'current_version_id');
+        return $this->belongsTo(DocumentVersion::class, 'current_version_id')
+            ->withoutGlobalScope(BelongsToOrganizationScope::NAME);
     }
 
     public function versions(): HasMany
     {
-        return $this->hasMany(DocumentVersion::class)->orderByDesc('version_number');
+        return $this->hasMany(DocumentVersion::class)
+            ->withoutGlobalScope(BelongsToOrganizationScope::NAME)
+            ->orderByDesc('version_number');
     }
 }

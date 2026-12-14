@@ -22,6 +22,10 @@ class ProfileController extends Controller
         $data = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'min:2', 'max:160'],
             'email' => ['sometimes', 'required', 'email', 'max:255'],
+            'organization_id' => ['prohibited'],
+            'organizationId' => ['prohibited'],
+            'role' => ['prohibited'],
+            'status' => ['prohibited'],
         ]);
         if (isset($data['email'])) {
             $taken = User::query()->where('email_hash', User::emailLookupHash($data['email']))

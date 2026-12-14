@@ -51,7 +51,7 @@ class NativeTextExtractionPipelineTest extends TestCase
         $this->assertSame('completed', $job->fresh()->status);
         $this->assertSame('indexed', $document->fresh()->status);
         $this->assertStringContainsString('Quince dias habiles', $version->fresh()->extracted_text);
-        $this->assertSame('Quince dias habiles', DocumentChunk::query()->firstOrFail()->content);
+        $this->assertSame('Quince dias habiles', DocumentChunk::queryWithoutTenant()->firstOrFail()->content);
         $this->assertSame(0, ProcessingJob::query()->where('type', 'embedding')->count());
 
         $user = User::query()->where('public_id', $version->uploaded_by)->firstOrFail();
@@ -80,7 +80,7 @@ class NativeTextExtractionPipelineTest extends TestCase
         $this->assertSame('failed', $job->fresh()->status);
         $this->assertSame('ocr_provider_unavailable', $job->fresh()->error_code);
         $this->assertSame('failed', $document->fresh()->status);
-        $this->assertSame(0, DocumentChunk::query()->count());
+        $this->assertSame(0, DocumentChunk::queryWithoutTenant()->count());
     }
 
     /** @return array{Document, DocumentVersion} */

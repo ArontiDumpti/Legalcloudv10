@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Informe — Variables de entorno y control de acceso a APIs | LegalCloud AI</title>
+<style>
+  @page { margin: 18mm 16mm; }
+  body {
+    font-family: "Segoe UI", Calibri, Arial, sans-serif;
+    color: #1f2a24;
+    line-height: 1.45;
+    font-size: 11pt;
+    margin: 0;
+  }
+  h1 { font-size: 20pt; margin: 0 0 6px; color: #24382f; }
+  h2 {
+    font-size: 13pt;
+    color: #24382f;
+    border-bottom: 1.5px solid #d5e87b;
+    padding-bottom: 4px;
+    margin: 22px 0 10px;
+  }
+  h3 { font-size: 11.5pt; margin: 14px 0 6px; color: #314036; }
+  .meta { color: #5c675f; font-size: 10pt; margin-bottom: 18px; }
+  .verdict {
+    background: #f4f8e4;
+    border: 1px solid #c9d99a;
+    border-radius: 8px;
+    padding: 12px 14px;
+    margin: 12px 0 18px;
+  }
+  .verdict strong { color: #24382f; }
+  p { margin: 0 0 8px; }
+  ul, ol { margin: 6px 0 10px 18px; padding: 0; }
+  li { margin: 3px 0; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 9.5pt;
+    margin: 8px 0 14px;
+  }
+  th, td {
+    border: 1px solid #d5dbd3;
+    padding: 6px 8px;
+    text-align: left;
+    vertical-align: top;
+  }
+  th { background: #eef2e6; color: #24382f; }
+  code, .mono {
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 9pt;
+    background: #f4f5ef;
+    padding: 1px 4px;
+    border-radius: 3px;
+  }
+  .note {
+    background: #f7f8f3;
+    border-left: 3px solid #6f8f3d;
+    padding: 8px 10px;
+    margin: 10px 0;
+    font-size: 10pt;
+  }
+  .footer {
+    margin-top: 28px;
+    padding-top: 8px;
+    border-top: 1px solid #e7e9e2;
+    color: #6a776e;
+    font-size: 9pt;
+  }
+</style>
+</head>
+<body>
+
+<h1>Informe técnico: variables de entorno y control de acceso a APIs</h1>
+<p class="meta">
+  <strong>Proyecto:</strong> LegalCloud AI (Legalcc2) &nbsp;|&nbsp;
+  <strong>Fecha:</strong> 8 de noviembre de 2026 &nbsp;|&nbsp;
+  <strong>Alcance:</strong> inspección del código y configuración local
+</p>
+
+<div class="verdict">
+  <p><strong>Conclusión:</strong> Sí. El proyecto usa variables de entorno de forma sistemática (archivo <span class="mono">.env</span> + <span class="mono">config/*.php</span>) y aplica control de acceso a la API REST con tokens Bearer, middleware de autenticación, permisos por rol, aislamiento por organización, políticas y rate limiting.</p>
+</div>
+
+<h2>1. Variables de entorno</h2>
+<p>La aplicación sigue el patrón estándar de Laravel: secretos y ajustes de entorno viven en <span class="mono">.env</span> (no versionado) y se documentan en <span class="mono">.env.example</span>. Se leen con <span class="mono">env()</span> desde archivos de configuración.</p>
+
+<h3>1.1 Categorías principales</h3>
+<table>
+  <thead>
+    <tr><th>Área</th><th>Variables representativas</th><th>Uso</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Aplicación</td>
+      <td><span class="mono">APP_NAME</span>, <span class="mono">APP_ENV</span>, <span class="mono">APP_KEY</span>, <span class="mono">APP_DEBUG</span>, <span class="mono">APP_URL</span></td>
+      <td>Identidad, modo, cifrado de datos sensibles y URL base</td>
+    </tr>
+    <tr>
+      <td>Base de datos</td>
+      <td><span class="mono">DB_CONNECTION</span>, <span class="mono">DB_HOST</span>, <span class="mono">DB_PORT</span>, <span class="mono">DB_DATABASE</span>, <span class="mono">DB_USERNAME</span>, <span class="mono">DB_PASSWORD</span></td>
+      <td>Conexión MySQL de la aplicación</td>
+    </tr>
+    <tr>
+      <td>Sesión / cola / caché</td>
+      <td><span class="mono">SESSION_*</span>, <span class="mono">QUEUE_CONNECTION</span>, <span class="mono">CACHE_STORE</span></td>
+      <td>Persistencia de sesión, jobs y caché</td>
+    </tr>
+    <tr>
+      <td>LegalCloud / API</td>
+      <td><span class="mono">LEGALCLOUD_API_MODE</span>, <span class="mono">LEGALCLOUD_API_TOKEN_TTL_DAYS</span></td>
+      <td>Modo API vs demo y caducidad de tokens</td>
+    </tr>
+    <tr>
+      <td>OCR / IA</td>
+      <td><span class="mono">LEGALCLOUD_OCR_PROVIDER</span>, <span class="mono">LEGALCLOUD_LLM_*</span>, <span class="mono">LEGALCLOUD_EMBEDDINGS_*</span>, <span class="mono">OPENAI_*</span></td>
+      <td>Proveedores de OCR, LLM y embeddings; claves externas</td>
+    </tr>
+    <tr>
+      <td>Vector DB</td>
+      <td><span class="mono">VECTOR_DB_*</span>, <span class="mono">VECTOR_EMBEDDING_*</span></td>
+      <td>Búsqueda semántica (opcional, desactivada por defecto)</td>
+    </tr>
+    <tr>
+      <td>Correo / cloud</td>
+      <td><span class="mono">MAIL_*</span>, <span class="mono">AWS_*</span></td>
+      <td>Notificaciones y almacenamiento (si se habilitan)</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>1.2 Archivos clave</h3>
+<ul>
+  <li><span class="mono">.env</span> / <span class="mono">.env.example</span> — valores de entorno</li>
+  <li><span class="mono">config/legalcloud.php</span> — modo API, TTL de token, IA, OCR, embeddings, roles y permisos</li>
+  <li><span class="mono">config/services.php</span> — claves OpenAI y otros servicios</li>
+  <li><span class="mono">config/database.php</span>, <span class="mono">config/auth.php</span>, etc. — resto de infraestructura</li>
+</ul>
+
+<div class="note">
+  <strong>Nota de seguridad:</strong> <span class="mono">APP_KEY</span> cifra campos sensibles (correo, nombre, título/referencia de expedientes). Un cambio de clave invalida datos ya cifrados. Las claves como <span class="mono">OPENAI_API_KEY</span> y contraseñas de BD no deben versionarse.
+</div>
+
+<h2>2. Control de acceso a APIs</h2>
+<p>La API expuesta bajo <span class="mono">/api/v1</span> combina autenticación por token, autorización por permisos, aislamiento multi-tenant y límites de tasa.</p>
+
+<h3>2.1 Autenticación (quién eres)</h3>
+<ul>
+  <li>Login/registro públicos: <span class="mono">POST /api/v1/auth/iniciar-sesion</span> y <span class="mono">/auth/registrar</span>, con throttle <span class="mono">login</span> (5 intentos/minuto por IP+email).</li>
+  <li>Tras login válido se emite un <strong>Bearer token</strong> (<span class="mono">ApiTokenService</span>): token aleatorio de 32 bytes, almacenado solo como <span class="mono">sha256</span>, con caducidad según <span class="mono">LEGALCLOUD_API_TOKEN_TTL_DAYS</span> (por defecto 30 días).</li>
+  <li>Guard <span class="mono">auth:api</span> (driver <span class="mono">api-token</span> en <span class="mono">AppServiceProvider</span>): valida el header <span class="mono">Authorization: Bearer …</span>, comprueba hash y expiración, y asocia el usuario.</li>
+  <li>Logout revoca el token actual.</li>
+</ul>
+
+<h3>2.2 Autorización (qué puedes hacer)</h3>
+<ul>
+  <li>Middleware <span class="mono">permission:…</span> (<span class="mono">RequirePermission</span>): exige uno de los permisos declarados; si falla responde <span class="mono">403 forbidden</span>.</li>
+  <li>Catálogo en <span class="mono">config/legalcloud.php</span>: p. ej. <span class="mono">users.manage</span>, <span class="mono">cases.read/write</span>, <span class="mono">documents.*</span>, <span class="mono">search.use</span>, <span class="mono">assistant.use</span>, <span class="mono">audit.read</span>.</li>
+  <li>Roles: <em>administrator</em>, <em>records_manager</em>, <em>analyst</em>, <em>consultant</em>, cada uno con un subconjunto de permisos (ajustable por organización).</li>
+  <li>Las rutas de escritura (crear expediente, cargar documento, OCR, etc.) van protegidas con el permiso correspondiente; las de solo lectura usan <span class="mono">*.read</span>.</li>
+</ul>
+
+<h3>2.3 Aislamiento por organización (multi-tenant)</h3>
+<ul>
+  <li>Middleware <span class="mono">organization.active</span>: la organización del usuario autenticado debe existir y estar activa; el tenant <strong>no</strong> se toma de IDs enviados por el cliente.</li>
+  <li><span class="mono">RecordScope</span>: consultas de expedientes y documentos filtradas por <span class="mono">organization_id</span> del usuario.</li>
+  <li>Policies de dominio (p. ej. <span class="mono">LegalCasePolicy</span>, <span class="mono">DocumentPolicy</span>) refuerzan el acceso a recursos concretos.</li>
+</ul>
+
+<h3>2.4 Rate limiting (protección de abuso)</h3>
+<table>
+  <thead>
+    <tr><th>Limiter</th><th>Límite</th><th>Clave</th><th>Dónde</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><span class="mono">login</span></td>
+      <td>5 / minuto</td>
+      <td>IP + email</td>
+      <td>Login y registro</td>
+    </tr>
+    <tr>
+      <td><span class="mono">api</span></td>
+      <td>120 / minuto</td>
+      <td>ID de usuario</td>
+      <td>Búsqueda, asistente y otras rutas sensibles</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>2.5 Capas en el frontend</h3>
+<ul>
+  <li>El SPA guarda el token en <span class="mono">sessionStorage</span> y lo envía en cada llamada.</li>
+  <li>Los permisos del usuario condicionan menús, botones y acciones visibles (complemento de la seguridad de servidor; no la sustituyen).</li>
+  <li>Ante <span class="mono">401</span>, se limpia la sesión y se vuelve a la portada/login.</li>
+</ul>
+
+<h2>3. Flujo resumido de una petición protegida</h2>
+<ol>
+  <li>Cliente envía <span class="mono">Authorization: Bearer &lt;token&gt;</span>.</li>
+  <li><span class="mono">auth:api</span> resuelve el usuario o responde no autenticado.</li>
+  <li><span class="mono">organization.active</span> verifica organización activa.</li>
+  <li><span class="mono">permission:…</span> (si aplica) valida la operación.</li>
+  <li>Controladores/policies + <span class="mono">RecordScope</span> limitan datos al tenant.</li>
+  <li>Throttles adicionales pueden limitar frecuencia en endpoints costosos.</li>
+</ol>
+
+<h2>4. Evidencia en el código</h2>
+<table>
+  <thead>
+    <tr><th>Componente</th><th>Ubicación</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Variables LegalCloud / roles</td><td><span class="mono">config/legalcloud.php</span>, <span class="mono">.env.example</span></td></tr>
+    <tr><td>Rutas API y middleware</td><td><span class="mono">routes/api.php</span>, <span class="mono">bootstrap/app.php</span></td></tr>
+    <tr><td>Emisión y validación de tokens</td><td><span class="mono">ApiTokenService</span>, <span class="mono">AppServiceProvider</span></td></tr>
+    <tr><td>Permisos</td><td><span class="mono">RequirePermission</span>, <span class="mono">RoleCatalog</span></td></tr>
+    <tr><td>Organización activa</td><td><span class="mono">EnsureActiveOrganization</span></td></tr>
+    <tr><td>Alcance por tenant</td><td><span class="mono">RecordScope</span></td></tr>
+    <tr><td>Rate limiters</td><td><span class="mono">AppServiceProvider::boot()</span></td></tr>
+  </tbody>
+</table>
+
+<h2>5. Respuesta directa a la pregunta</h2>
+<ul>
+  <li><strong>¿Hay uso de variables de entorno?</strong> Sí, de forma centralizada para app, BD, API, IA/OCR y servicios externos.</li>
+  <li><strong>¿Hay control de acceso a APIs?</strong> Sí: autenticación Bearer con tokens hasheados y con TTL, autorización por permisos/roles, aislamiento por organización, policies y rate limiting en login y endpoints sensibles.</li>
+</ul>
+
+<p class="footer">
+  Documento generado a partir de la inspección del repositorio LegalCloud AI (Legalcc2). No incluye secretos reales del archivo <span class="mono">.env</span>.
+</p>
+
+</body>
+</html>

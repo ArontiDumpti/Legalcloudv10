@@ -53,7 +53,7 @@ class SpanishApiRoutesTest extends TestCase
         $this->withToken($token)->postJson('/api/v1/categorias/'.$category['id'].'/desactivar')
             ->assertOk()
             ->assertJsonPath('data.active', false);
-        $this->assertFalse(Category::query()->find($category['id'])->active);
+        $this->assertFalse(Category::queryWithoutTenant()->find($category['id'])->active);
 
         $this->withToken($token)->postJson('/api/v1/usuarios/'.$consultant->public_id.'/suspender')
             ->assertOk()

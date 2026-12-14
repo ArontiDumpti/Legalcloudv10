@@ -4,6 +4,7 @@ namespace App\Domain\AI;
 
 use App\Domain\AI\Contracts\LlmProvider;
 use App\Domain\Documents\ReciprocalRankFusion;
+use App\Domain\Tenancy\TenantContext;
 use App\Models\Document;
 use App\Models\DocumentChunk;
 use Illuminate\Database\Eloquent\Builder;
@@ -26,6 +27,8 @@ class RagAnswerService
         string $mode = 'answer',
         bool $allowExternalLegal = false,
     ): array {
+        $organizationId = app(TenantContext::class)->assertOrganization($organizationId);
+
         // 4–6. Embedding + búsqueda semántica/híbrida + fragmentos relevantes.
         $retrieved = $this->retrieve($question, $organizationId, $filters);
 
@@ -258,6 +261,7 @@ class RagAnswerService
 
         $chunks = DocumentChunk::query()
             ->with('version.document')
+            ->where('organization_id', $organizationId)
             ->whereHas('version.document', function (Builder $documents) use ($organizationId, $filters): void {
                 $documents->where('organization_id', $organizationId)
                     ->whereColumn('documents.current_version_id', 'document_versions.id')

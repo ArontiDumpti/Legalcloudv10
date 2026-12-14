@@ -3,6 +3,8 @@
 namespace App\Domain\AI;
 
 use App\Domain\AI\Contracts\EmbeddingProvider;
+use App\Domain\Tenancy\ParentOrganizationMismatch;
+use App\Domain\Tenancy\TenantContext;
 use App\Http\Resources\Api\V1\DocumentResource;
 use App\Models\Document;
 use App\Models\DocumentChunk;
@@ -20,8 +22,13 @@ class VectorIndexService
             return;
         }
 
+        $organizationId = app(TenantContext::class)->organizationId();
+
         DB::connection(config('legalcloud.vector.connection'))
-            ->delete('DELETE FROM document_vectors WHERE document_version_id = ?', [$documentVersionId]);
+            ->delete(
+                'DELETE FROM document_vectors WHERE document_version_id = ? AND organization_id = ?',
+                [$documentVersionId, $organizationId],
+            );
     }
 
     public function index(DocumentChunk $chunk): void
@@ -30,10 +37,17 @@ class VectorIndexService
             return;
         }
 
+        $organizationId = app(TenantContext::class)->organizationId();
         $version = $chunk->version()->with('document')->firstOrFail();
         $document = $version->document;
         if (! $document || trim($chunk->content) === '') {
             return;
+        }
+
+        if ($chunk->organization_id !== $organizationId
+            || $version->organization_id !== $organizationId
+            || $document->organization_id !== $organizationId) {
+            throw ParentOrganizationMismatch::for('document_vectors', 'chunk/document');
         }
 
         $dimensions = (int) config('legalcloud.vector.dimensions');
@@ -63,7 +77,7 @@ class VectorIndexService
                 SQL,
             [
                 (string) Str::uuid(),
-                $document->organization_id,
+                $organizationId,
                 $document->id,
                 $version->id,
                 $document->case_id,
@@ -80,12 +94,18 @@ class VectorIndexService
         );
     }
 
-    /** @return array{data: list<array<string, mixed>>, meta: array<string, int>} */
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return array{data: list<array<string, mixed>>, meta: array<string, int>}
+     */
     public function search(string $query, string $organizationId, array $filters, int $page, int $perPage, bool $bestChunkPerDocument = true): array
     {
         if (! config('legalcloud.vector.enabled')) {
             throw new ProviderNotConfigured('PostgreSQL vector search is disabled.');
         }
+
+        // Tenant comes from TenantContext only; the argument is verified, never trusted alone.
+        $organizationId = app(TenantContext::class)->assertOrganization($organizationId);
 
         $dimensions = (int) config('legalcloud.vector.dimensions');
         $embedding = VectorValue::toPgVector($this->embeddings->embed($query), $dimensions);
@@ -141,6 +161,18 @@ class VectorIndexService
             LIMIT ? OFFSET ?',
             $bindings,
         );
+
+        if ($rows === []) {
+            return [
+                'data' => [],
+                'meta' => [
+                    'currentPage' => $page,
+                    'perPage' => $perPage,
+                    'total' => 0,
+                    'lastPage' => 1,
+                ],
+            ];
+        }
 
         $documents = Document::query()->where('organization_id', $organizationId)
             ->whereIn('id', collect($rows)->pluck('document_id')->unique())

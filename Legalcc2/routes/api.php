@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\V1\CategoryController;
 use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\DocumentController;
 use App\Http\Controllers\Api\V1\NotificationController;
+use App\Http\Controllers\Api\V1\OrganizationController;
 use App\Http\Controllers\Api\V1\ProcessingJobController;
 use App\Http\Controllers\Api\V1\RoleController;
 use App\Http\Controllers\Api\V1\UserController;
@@ -24,7 +25,7 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
     Route::post('/auth/iniciar-sesion', [AuthController::class, 'login'])->middleware('throttle:login')->name('auth.iniciar-sesion');
     Route::post('/auth/registrar', [AuthController::class, 'register'])->middleware('throttle:login')->name('auth.registrar');
 
-    Route::middleware(['auth:api', 'organization.active'])->group(function (): void {
+    Route::middleware(['auth:api', 'tenant.context'])->group(function (): void {
         Route::post('/auth/logout', [AuthController::class, 'logout'])->name('auth.logout');
         Route::post('/auth/cerrar-sesion', [AuthController::class, 'logout'])->name('auth.cerrar-sesion');
 
@@ -42,6 +43,10 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         Route::post('/usuarios/{userId}/suspender', [UserController::class, 'suspend'])->middleware($users)->name('usuarios.suspend');
         Route::post('/usuarios/{userId}/reactivar', [UserController::class, 'reactivate'])->middleware($users)->name('usuarios.reactivate');
         Route::put('/usuarios/{userId}/roles', [UserController::class, 'syncRoles'])->middleware($users)->name('usuarios.roles');
+
+        Route::get('/organizacion', [OrganizationController::class, 'show'])->name('organizacion.show');
+        Route::patch('/organizacion', [OrganizationController::class, 'update'])->middleware($users)->name('organizacion.update');
+        Route::post('/organizacion/desactivar', [OrganizationController::class, 'deactivate'])->middleware($users)->name('organizacion.desactivar');
 
         Route::get('/roles', [RoleController::class, 'index'])->name('roles.index');
         Route::get('/permisos', [RoleController::class, 'permissions'])->name('permisos.index');

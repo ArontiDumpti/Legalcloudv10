@@ -37,23 +37,100 @@ function openDialog(id) {
 	if (id === 'upload-modal') document.querySelector('[data-case-select]').innerHTML = cases.map((item)=>`<option value="${escapeHtml(item.id)}">${escapeHtml(item.reference)} · ${escapeHtml(item.title)}</option>`).join('');
 	document.getElementById(id).showModal(); drawIcons(document.getElementById(id));
 }
+function scrollAssistantChat() {
+	const historyEl = document.querySelector('[data-chat-history]');
+	if (historyEl) historyEl.scrollTop = historyEl.scrollHeight;
+}
+function resetAssistantThread() {
+	state.chat = [];
+	state.conversationId = null;
+	state.assistantBusy = false;
+}
+function lastUserQuestionBefore(index) {
+	for (let i = index - 1; i >= 0; i -= 1) {
+		if (state.chat[i]?.role === 'user') return state.chat[i].text;
+	}
+	return '';
+}
+async function copyAssistantAnswer(index) {
+	const message = state.chat[index];
+	if (!message || message.role !== 'assistant' || !message.text) return;
+	try {
+		await navigator.clipboard.writeText(message.text);
+		toast('Respuesta copiada.');
+	} catch {
+		toast('No se pudo copiar la respuesta.');
+	}
+}
+function exportAssistantAnswer(index) {
+	const message = state.chat[index];
+	if (!message || message.role !== 'assistant' || !message.text) return;
+	const selectedCase = cases.find((item) => item.id === state.assistantCaseId);
+	const blob = new Blob([
+		`Análisis de carpeta fiscal\n${selectedCase?.reference || ''} · ${selectedCase?.title || ''}\n\n${message.text}\n`,
+	], { type: 'text/plain;charset=utf-8' });
+	const url = URL.createObjectURL(blob);
+	const link = document.createElement('a');
+	link.href = url;
+	link.download = `analisis-${selectedCase?.reference || 'carpeta'}.txt`;
+	document.body.append(link);
+	link.click();
+	link.remove();
+	URL.revokeObjectURL(url);
+	toast('Respuesta exportada.');
+}
+async function regenerateAssistantAnswer(index) {
+	const question = lastUserQuestionBefore(index);
+	if (!question) return toast('No hay una pregunta previa para regenerar.');
+	const userIndex = index > 0 && state.chat[index - 1]?.role === 'user' ? index - 1 : index;
+	state.chat = state.chat.slice(0, userIndex);
+	await ask(question);
+}
 async function ask(question) {
 	if (!can('assistant.use')) return toast('Tu rol no tiene acceso al asistente.');
 	const clean = question.trim(); if (!clean) return;
-	state.chat.push({ role: 'user', text: clean }, { role: 'assistant', text: 'Estoy revisando la documentación pertinente…' }); render();
+	if (state.assistantBusy) return;
+	if (!state.assistantCaseId || !state.assistantDocumentId) return toast('Elige un expediente y un documento con texto extraído.');
+	const selectedDocument = documents.find((doc) => doc.id === state.assistantDocumentId);
+	state.assistantBusy = true;
+	state.chat.push({ role: 'user', text: clean }, { role: 'assistant', text: '', status: 'processing' });
+	render();
+	scrollAssistantChat();
 	if (apiMode !== 'demo') {
 		try {
 			if (!state.conversationId) {
-				const conversation = await request(paths.conversations, { method: 'POST', body: JSON.stringify({ title: clean.slice(0,80) }) });
+				const conversation = await request(paths.conversations, { method: 'POST', body: JSON.stringify({ title: clean.slice(0,80), caseId: state.assistantCaseId }) });
 				state.conversationId = conversation.data?.id || conversation.id;
 			}
-			const answer = await request(paths.messages(state.conversationId), { method: 'POST', body: JSON.stringify({ question: clean }) });
-			const citations = (Array.isArray(answer.citations) ? answer.citations : []).map((item) => ({ title: item.title || 'Documento', detail: `Página ${item.page || '—'} · ${item.excerpt || ''}` }));
-			state.chat[state.chat.length-1] = { role:'assistant', text:answer.content, citations };
-		} catch { state.chat[state.chat.length-1].text='La consulta no pudo completarse. Verifica que el backend y el servicio RAG estén disponibles.'; }
-		render(); return;
+			const answer = await request(paths.messages(state.conversationId), { method: 'POST', body: JSON.stringify({ question: clean, caseId: state.assistantCaseId, documentIds: [state.assistantDocumentId] }) });
+			const citations = (Array.isArray(answer.citations) ? answer.citations : [])
+				.filter((item) => String(item.excerpt || '').trim() !== '')
+				.map((item) => ({ title: item.title || selectedDocument?.title || 'Documento', detail: String(item.excerpt || '').trim() }));
+			state.chat[state.chat.length-1] = { role:'assistant', text:answer.content, citations, status: 'completed' };
+		} catch {
+			state.chat[state.chat.length-1] = { role:'assistant', text:'La consulta no pudo completarse. Verifica que el documento tenga texto extraído.', status: 'failed' };
+		}
+		state.assistantBusy = false;
+		render();
+		scrollAssistantChat();
+		return;
 	}
-	window.setTimeout(()=>{state.chat[state.chat.length-1]={role:'assistant',text:'La Resolución 118/2024 establece que la unidad requirente debe acreditar la disponibilidad presupuestaria, definir los criterios de evaluación antes de publicar la convocatoria y conservar constancia de las ofertas recibidas. El reglamento también exige motivar la selección de la propuesta más conveniente.',citation:{title:'Resolución 118/2024 · Artículos 8, 12 y 19',detail:'Páginas 4–6 · versión 3 · Relevancia 96%'}};render();},650);
+	const demoText = /imputad|agraviad|partes/i.test(clean)
+		? 'Según el texto extraído del documento:\nImputado: Juan Pérez Rojas\nAgraviado: María Elena Quispe'
+		: /decisi|disposici|resumen/i.test(clean)
+			? 'Decisión final:\n\nPrimera disposición: Tener por formulada la denuncia y continuar la investigación.\n\nSegunda disposición: Notificar a las partes.\n\nTercera disposición: Archivar copias en el expediente.'
+			: 'En el modo de demostración el asistente responde con un ejemplo. En la API lee el texto extraído del documento que elijas.';
+	const demoQuote = /imputad|agraviad|partes/i.test(clean)
+		? 'Imputado: Juan Pérez Rojas\n\nAgraviado: María Elena Quispe'
+		: /decisi|disposici|resumen/i.test(clean)
+			? 'PRIMERA DISPOSICIÓN: Tener por formulada la denuncia y continuar la investigación.\n\nSEGUNDA DISPOSICIÓN: Notificar a las partes.\n\nTERCERA DISPOSICIÓN: Archivar copias en el expediente.'
+			: 'Fragmento de ejemplo del texto extraído.';
+	window.setTimeout(()=>{
+		state.chat[state.chat.length-1]={role:'assistant',text:demoText,citation:{title:selectedDocument?.title || 'Documento de ejemplo',detail:demoQuote},status:'completed'};
+		state.assistantBusy=false;
+		render();
+		scrollAssistantChat();
+	},700);
 }
 document.addEventListener('click',async(event)=>{
 	const menuButton=event.target.closest('[data-document-menu]');
@@ -70,7 +147,7 @@ document.addEventListener('click',async(event)=>{
 	if(action==='delete-user'||action==='reactivate-user'){const button=event.target.closest(`[data-action="${action}"]`);if(apiMode==='demo'||!button?.dataset.userId)return toast('En el modo de demostración los usuarios son de ejemplo.');if(!can('users.manage'))return toast('Solo un administrador puede cambiar el acceso de los usuarios.');const name=button.dataset.userName||'este usuario';const suspending=action==='delete-user';if(!window.confirm(suspending?`¿Suspender a ${name}? Perderá el acceso hasta que un administrador lo reactive.`:`¿Reactivar a ${name}?`))return;try{await request(`${paths.user(button.dataset.userId)}/${suspending?'suspender':'reactivar'}`,{method:'POST'});toast(suspending?'Usuario suspendido.':'Usuario reactivado.');await loadApiCollections();}catch{toast('No se pudo actualizar el usuario.');}return;}
 	if(event.target.closest('[data-open-login]')){showGate('login');return;}
 	if(event.target.closest('[data-back-landing]')){showLanding();return;}
-	if(event.target.closest('[data-logout]')){if(apiMode==='demo')return;try{await request(paths.logout,{method:'POST'});}catch{}clearSession();cases.length=0;documents.length=0;users.length=0;state.chat=[];state.conversationId=null;showLanding();return;}
+	if(event.target.closest('[data-logout]')){if(apiMode==='demo')return;try{await request(paths.logout,{method:'POST'});}catch{}clearSession();cases.length=0;documents.length=0;users.length=0;state.chat=[];state.conversationId=null;state.assistantCaseId='';state.assistantDocumentId='';state.assistantCaseQuery='';state.assistantDocumentQuery='';showLanding();return;}
 	if(event.target.closest('[data-dismiss]'))event.target.closest('dialog').close();
 	if(event.target.closest('[data-menu-toggle]')){document.querySelector('#sidebar').classList.toggle('is-open');document.querySelector('[data-scrim]').classList.toggle('is-visible');}
 	if(event.target.closest('[data-scrim]')){document.querySelector('#sidebar').classList.remove('is-open');document.querySelector('[data-scrim]').classList.remove('is-visible');}
@@ -80,9 +157,97 @@ document.addEventListener('click',async(event)=>{
 	const settingsSection=event.target.closest('button[data-settings-section]');
 	if(settingsSection){state.settingsSection=settingsSection.dataset.settingsSection;state.view='settings';const next=state.settingsSection==='password'?'/settings/password':state.settingsSection==='appearance'?'/settings/appearance':'/settings/profile';if(location.pathname!==next)history.pushState({view:'settings'},'',next);render();return;}
 	if(event.target.closest('[data-delete-profile]')){if(apiMode==='demo')return toast('En el modo de demostración la cuenta es de ejemplo.');if(!window.confirm('¿Suspender tu cuenta? Tendrás que pedir a un administrador que la reactive.'))return;try{await webRequest('/settings/profile',{method:'DELETE'});}catch{}clearSession();showLanding();return;}
-	const suggestion=event.target.closest('[data-prompt]');if(suggestion){changeView('assistant');ask(suggestion.dataset.prompt);}
-	if(event.target.closest('[data-chat-clear]')){state.chat=[];state.conversationId=null;render();}
+	const pickCase=event.target.closest('[data-assistant-case]');
+	if(pickCase){
+		const caseId=pickCase.dataset.assistantCase;
+		const alreadyOpen=Boolean(state.assistantExpandedCases[caseId]);
+		if(state.assistantCaseId===caseId){
+			state.assistantExpandedCases={...state.assistantExpandedCases,[caseId]:!alreadyOpen};
+		}else{
+			state.assistantCaseId=caseId;
+			state.assistantExpandedCases={...state.assistantExpandedCases,[caseId]:true};
+			state.assistantDocumentId='';
+			state.assistantDocumentQuery='';
+			state.assistantPreviewText='';
+			state.assistantPreviewStatus='idle';
+			resetAssistantThread();
+		}
+		render();
+		return;
+	}
+	const pickDocument=event.target.closest('[data-assistant-document]');
+	if(pickDocument){
+		const doc=documents.find((item)=>item.id===pickDocument.dataset.assistantDocument);
+		state.assistantDocumentId=pickDocument.dataset.assistantDocument;
+		if(doc?.caseId){
+			state.assistantCaseId=doc.caseId;
+			state.assistantExpandedCases={...state.assistantExpandedCases,[doc.caseId]:true};
+		}
+		state.assistantPreviewText='';
+		state.assistantPreviewStatus='loading';
+		resetAssistantThread();
+		render();
+		return;
+	}
+	if(event.target.closest('[data-assistant-library-toggle]')){
+		state.assistantLibraryCollapsed=!state.assistantLibraryCollapsed;
+		render();
+		return;
+	}
+	const chatAction=event.target.closest('[data-chat-action]');
+	if(chatAction){
+		const index=Number(chatAction.dataset.chatIndex);
+		if(chatAction.dataset.chatAction==='copy'){await copyAssistantAnswer(index);return;}
+		if(chatAction.dataset.chatAction==='export'){exportAssistantAnswer(index);return;}
+		if(chatAction.dataset.chatAction==='regenerate'){await regenerateAssistantAnswer(index);return;}
+	}
+	const suggestion=event.target.closest('[data-prompt]');if(suggestion){if(state.view!=='assistant')changeView('assistant');ask(suggestion.dataset.prompt);return;}
+	if(event.target.closest('[data-chat-clear]')){resetAssistantThread();render();}
 });
+(function bindAssistantResize(){
+	let active=null;
+	const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
+	document.addEventListener('pointerdown',(event)=>{
+		const handle=event.target.closest('[data-assistant-resize]');
+		if(!handle||state.view!=='assistant'||state.assistantLibraryCollapsed&&handle.dataset.assistantResize==='library')return;
+		const workspace=document.querySelector('[data-assistant-workspace]');
+		if(!workspace)return;
+		active={
+			type:handle.dataset.assistantResize,
+			startX:event.clientX,
+			library:state.assistantLibraryWidth||280,
+			chat:state.assistantChatWidth||380,
+			workspaceWidth:workspace.getBoundingClientRect().width,
+			handle,
+		};
+		handle.classList.add('is-dragging');
+		document.body.classList.add('is-resizing-assistant');
+		handle.setPointerCapture?.(event.pointerId);
+		event.preventDefault();
+	});
+	document.addEventListener('pointermove',(event)=>{
+		if(!active)return;
+		const delta=event.clientX-active.startX;
+		if(active.type==='library'){
+			state.assistantLibraryWidth=clamp(active.library+delta,220,Math.min(420,active.workspaceWidth*0.4));
+			const library=document.querySelector('[data-assistant-library]');
+			if(library)library.style.width=`${state.assistantLibraryWidth}px`;
+		}else{
+			state.assistantChatWidth=clamp(active.chat-delta,300,Math.min(560,active.workspaceWidth*0.5));
+			const chat=document.querySelector('[data-assistant-chat]');
+			if(chat)chat.style.width=`${state.assistantChatWidth}px`;
+		}
+	});
+	const endResize=(event)=>{
+		if(!active)return;
+		active.handle.classList.remove('is-dragging');
+		document.body.classList.remove('is-resizing-assistant');
+		try{active.handle.releasePointerCapture?.(event.pointerId);}catch{}
+		active=null;
+	};
+	document.addEventListener('pointerup',endResize);
+	document.addEventListener('pointercancel',endResize);
+})();
 document.addEventListener('input',(event)=>{
 	if(event.target.matches('[data-list-search]')){state.query=event.target.value;const position=event.target.selectionStart;render();const input=content().querySelector('[data-list-search]');input?.focus();input?.setSelectionRange(position,position);}
 	if(event.target.matches('[data-upload-form] input[type=file]')){const file=event.target.files[0];const title=document.querySelector('[data-upload-form] [name=title]');if(file&&!title.value)title.value=file.name.replace(/\.[^.]+$/,'');}
@@ -156,7 +321,28 @@ document.addEventListener('submit',async(event)=>{
 		}catch{state.searchHits=[];toast('No se pudo completar la búsqueda. Revisa el servicio de indexación.');}
 		render();
 	}
+	if(event.target.matches('[data-assistant-case-search]')){event.preventDefault();state.assistantCaseQuery=new FormData(event.target).get('caseQuery')||'';render();return;}
+	if(event.target.matches('[data-assistant-document-search]')){event.preventDefault();state.assistantDocumentQuery=new FormData(event.target).get('documentQuery')||'';render();return;}
 	if(event.target.matches('[data-quick-ask],[data-chat-form]')){event.preventDefault();const question=new FormData(event.target).get('question');if(event.target.matches('[data-quick-ask]'))changeView('assistant');ask(question);}
+});
+document.addEventListener('input',(event)=>{
+	if(event.target.matches('[name=caseQuery]')){
+		state.assistantCaseQuery=event.target.value;
+		const query=event.target.value.trim().toLowerCase();
+		document.querySelectorAll('.assistant-tree .tree-case').forEach((item)=>{
+			const caseText=item.dataset.searchText||'';
+			const files=[...item.querySelectorAll('.tree-file')];
+			const fileMatch=files.some((file)=>(file.dataset.searchText||'').includes(query));
+			const visible=query===''||caseText.includes(query)||fileMatch;
+			item.hidden=!visible;
+			if(visible&&query){
+				item.classList.add('is-open');
+				files.forEach((file)=>{file.hidden=query!==''&&!(file.dataset.searchText||'').includes(query)&&!caseText.includes(query);});
+			}else if(visible){
+				files.forEach((file)=>{file.hidden=false;});
+			}
+		});
+	}
 });
 document.querySelector('[data-global-search]').addEventListener('keydown',async(event)=>{if(event.key!=='Enter')return;const query=event.currentTarget.value;changeView('search');state.query=query;if(apiMode!=='demo'&&query.trim()){try{const response=await request(paths.searches,{method:'POST',body:JSON.stringify({query,mode:'hybrid'})});state.searchHits=(response.data||[]).map((hit)=>({...hit.document,type:'PDF',caseName:cases.find((item)=>item.id===hit.document.caseId)?.title,excerpt:hit.excerpt,page:hit.page,score:hit.score}));}catch{state.searchHits=[];toast('No se pudo completar la búsqueda.');}}render();});
 document.addEventListener('keydown',(event)=>{if(event.key==='/'&&!['INPUT','TEXTAREA'].includes(document.activeElement.tagName)){event.preventDefault();document.querySelector('[data-global-search]').focus();}if(event.key==='Escape'){document.querySelector('[data-notification-popover]').hidden=true;closeDocumentMenu();}});

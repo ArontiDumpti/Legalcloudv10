@@ -156,10 +156,12 @@ class ApiV1Test extends TestCase
 
         $conversation = $this->withToken($token)->postJson('/api/v1/assistant/conversations', [
             'title' => 'Contratación pública',
+            'caseId' => $case->id,
         ])->assertCreated()->json('data.id');
 
         $answer = $this->withToken($token)->postJson("/api/v1/assistant/conversations/{$conversation}/messages", [
             'question' => '¿Qué requisitos establece la norma?',
+            'caseId' => $case->id,
         ])->assertOk()
             ->assertJsonPath('status', 'completed')
             ->assertJsonPath('citations.0.reference', 1);
@@ -189,13 +191,16 @@ class ApiV1Test extends TestCase
         {
             public string $mode = 'answer';
 
-            public function answer(string $question, array $sources, string $mode = 'answer'): string
+            public bool $allowExternalLegal = false;
+
+            public function answer(string $question, array $sources, string $mode = 'answer', bool $allowExternalLegal = false): string
             {
                 if ($sources === []) {
                     throw new \RuntimeException('The test expected retrieved sources.');
                 }
 
                 $this->mode = $mode;
+                $this->allowExternalLegal = $allowExternalLegal;
 
                 return 'La Resolución 118 permite quince días hábiles [S1].';
             }
@@ -204,10 +209,12 @@ class ApiV1Test extends TestCase
         $token = $this->login($user);
         $conversation = $this->withToken($token)->postJson('/api/v1/assistant/conversations', [
             'title' => 'Plazos de respuesta',
+            'caseId' => $case->id,
         ])->assertCreated()->json('data.id');
 
         $this->withToken($token)->postJson("/api/v1/assistant/conversations/{$conversation}/messages", [
             'question' => '¿Cuántos días hábiles permite la Resolución 118?',
+            'caseId' => $case->id,
         ])->assertOk()
             ->assertJsonPath('status', 'completed')
             ->assertJsonPath('content', 'La Resolución 118 permite quince días hábiles [S1].')

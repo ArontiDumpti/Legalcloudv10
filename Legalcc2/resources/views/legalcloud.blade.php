@@ -234,6 +234,14 @@
     <div class="modal-eyebrow">TEXTO EXTRAÍDO</div><h2>Texto del documento</h2><p class="modal-description" data-document-label></p>
     <pre class="extracted-text" data-extracted-text></pre>
 </dialog>
+<dialog class="modal modal-pdf" id="document-pdf-modal">
+    <form method="dialog" class="modal-close-row"><button class="icon-button" aria-label="Cerrar"><i data-icon="close"></i></button></form>
+    <div class="modal-eyebrow">ARCHIVO ORIGINAL</div><h2>Vista PDF</h2><p class="modal-description" data-document-label></p>
+    <div class="pdf-viewer" data-pdf-viewer>
+        <p class="pdf-viewer-status" data-pdf-status>Cargando PDF…</p>
+        <iframe title="Vista del PDF" data-pdf-frame hidden></iframe>
+    </div>
+</dialog>
 <dialog class="modal" id="document-versions-modal">
     <form method="dialog" class="modal-close-row"><button class="icon-button" aria-label="Cerrar"><i data-icon="close"></i></button></form>
     <div class="modal-eyebrow">BIBLIOTECA DOCUMENTAL</div><h2>Versiones</h2><p class="modal-description" data-document-label></p>

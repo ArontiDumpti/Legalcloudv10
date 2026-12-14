@@ -3,6 +3,7 @@
 namespace App\Domain\AI\Providers;
 
 use App\Domain\AI\Contracts\LlmProvider;
+use App\Domain\AI\LegalDocumentAnswerer;
 
 class ExtractiveLlmProvider implements LlmProvider
 {
@@ -13,8 +14,23 @@ class ExtractiveLlmProvider implements LlmProvider
         'cual', 'cuál', 'cuales', 'cuáles', 'tiene', 'tienen', 'debe', 'deben', 'puede', 'pueden',
     ];
 
-    public function answer(string $question, array $sources, string $mode = 'answer'): string
+    public function answer(string $question, array $sources, string $mode = 'answer', bool $allowExternalLegal = false): string
     {
+        $corpus = implode("\n\n", array_map(
+            fn (array $source): string => (string) ($source['content'] ?? ''),
+            $sources,
+        ));
+        $legal = (new LegalDocumentAnswerer())->answer($mode === 'summary' ? 'resumen de la decisión final' : $question, $corpus);
+        if (is_string($legal) && $legal !== '') {
+            $reference = $sources[0]['citation']['reference'] ?? 1;
+            $answer = $legal.' [S'.$reference.']';
+            if ($allowExternalLegal) {
+                $answer .= "\n\nInformación externa al expediente:\nEn este modo extractivo no se añade doctrina ni normas generales fuera del texto recuperado.";
+            }
+
+            return $answer;
+        }
+
         if ($mode === 'summary') {
             $parts = [];
             foreach ($sources as $index => $source) {

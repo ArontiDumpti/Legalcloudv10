@@ -47,6 +47,7 @@ class RecordScope
         if (array_key_exists('documentIds', $filters) && is_array($filters['documentIds'])) {
             $filters['documentIds'] = $this->documents($user)
                 ->whereIn('id', $filters['documentIds'])
+                ->when($filters['caseId'] ?? null, fn (Builder $query, string $caseId) => $query->where('case_id', $caseId))
                 ->pluck('id')
                 ->all();
 

@@ -3,11 +3,11 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Domain\Access\RecordScope;
+use App\Domain\AI\AssistantQueryPipeline;
 use App\Domain\AI\EmbeddingProviderFailed;
 use App\Domain\AI\EmbeddingProviderNotConfigured;
 use App\Domain\AI\LlmProviderFailed;
 use App\Domain\AI\ProviderNotConfigured;
-use App\Domain\AI\RagAnswerService;
 use App\Domain\Audit\AuditLogger;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\AskAssistantRequest;
@@ -17,10 +17,10 @@ use App\Http\Resources\Api\V1\ConversationResource;
 use App\Models\AssistantMessage;
 use App\Models\Citation;
 use App\Models\Conversation;
-use App\Models\Document;
 use App\Models\ProcessingJob;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class AssistantController extends Controller
 {
@@ -56,7 +56,7 @@ class AssistantController extends Controller
         ]);
     }
 
-    public function query(AskAssistantRequest $request, AuditLogger $audit, RagAnswerService $answers): JsonResponse
+    public function query(AskAssistantRequest $request, AuditLogger $audit, AssistantQueryPipeline $pipeline): JsonResponse
     {
         $conversation = Conversation::query()->create([
             'organization_id' => $request->user()->organization_id,
@@ -66,7 +66,7 @@ class AssistantController extends Controller
         ]);
         $audit->record($request, $request->user(), 'assistant.query', 'conversation', $conversation->id);
 
-        return $this->ask($request, $conversation->id, $audit, $answers);
+        return $this->ask($request, $conversation->id, $audit, $pipeline);
     }
 
     public function summarize(Request $request, AuditLogger $audit): JsonResponse
@@ -116,10 +116,15 @@ class AssistantController extends Controller
         ]);
     }
 
-    public function ask(AskAssistantRequest $request, string $conversationId, AuditLogger $audit, RagAnswerService $answers): JsonResponse
+    public function ask(AskAssistantRequest $request, string $conversationId, AuditLogger $audit, AssistantQueryPipeline $pipeline): JsonResponse
     {
         $conversation = $this->findConversation($request, $conversationId);
         $data = $request->validated();
+
+        if (! $conversation->case_id && ! empty($data['caseId'])) {
+            $conversation->update(['case_id' => $data['caseId']]);
+        }
+
         $question = AssistantMessage::query()->create([
             'conversation_id' => $conversation->id,
             'role' => 'user',
@@ -135,14 +140,17 @@ class AssistantController extends Controller
         $audit->record($request, $request->user(), 'assistant.query', 'conversation', $conversation->id, ['questionMessageId' => $question->id]);
 
         try {
-            $filters = array_filter([
-                'caseId' => $data['caseId'] ?? $conversation->case_id,
-                'documentIds' => $data['documentIds'] ?? null,
-            ], fn (mixed $value): bool => $value !== null);
-            $narrowed = app(RecordScope::class)->narrow($request->user(), $filters);
-            $result = $narrowed === null
-                ? ['content' => 'No encontré fragmentos indexados y autorizados que permitan responder esta pregunta.', 'citations' => []]
-                : $answers->answer($data['question'], $request->user()->organization_id, $narrowed, $data['answerMode'] ?? 'answer');
+            // 1–10. Flujo RAG completo: tenant, carpeta, embedding, filtros, LLM y fuentes.
+            $result = $pipeline->run(
+                $request->user(),
+                $data['question'],
+                $data['caseId'] ?? $conversation->case_id,
+                $data['documentIds'] ?? null,
+                $data['answerMode'] ?? 'answer',
+            );
+        } catch (ValidationException $exception) {
+            $answer->update(['status' => 'failed', 'error_code' => 'validation_failed']);
+            throw $exception;
         } catch (EmbeddingProviderNotConfigured) {
             $answer->update(['status' => 'failed', 'error_code' => 'embedding_provider_unavailable']);
 
@@ -177,6 +185,7 @@ class AssistantController extends Controller
             ], 503);
         }
 
+        // 10. Persistir respuesta y fuentes documentales.
         $answer->update(['content' => $result['content'], 'status' => 'completed']);
         $visibleDocuments = app(RecordScope::class)->documents($request->user())->pluck('id')->all();
         foreach ($result['citations'] as $index => $citation) {

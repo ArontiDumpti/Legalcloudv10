@@ -1,3 +1,4 @@
+import { refreshAssistantPreview } from './assistant-preview';
 import { icon, drawIcons } from './icons';
 import { escapeHtml, formatWhen, initials, pill } from './format';
 import {
@@ -64,8 +65,122 @@ export function renderSearch() {
 	const categoryOptions = categories.map((category) => `<option value="${escapeHtml(category.id)}"${state.categoryFilter === category.id ? ' selected' : ''}>${escapeHtml(category.name)}</option>`).join('');
 	content().innerHTML = `${heading('CONSULTA TRANSVERSAL','Encuentra lo importante','Escribe una pregunta o una frase y pulsa Buscar. La consulta recorre solo los documentos autorizados.')}<form class="search-hero" data-search-form>${icon('search')}<input name="query" type="search" placeholder="Ej. requisitos para contratar servicios públicos" aria-label="Consulta de búsqueda" value="${escapeHtml(query)}">${can('categories.read') ? `<select name="categoryId" aria-label="Filtrar por categoría"><option value="">Todas las categorías</option>${categoryOptions}</select>` : ''}<button class="button button-primary" type="submit">${icon('search')}<span>Buscar</span></button></form><div class="search-results"><p class="eyebrow">${query?`${results.length} RESULTADOS RELEVANTES`:'RESULTADOS SUGERIDOS'}</p>${results.map((doc,index)=>`<article class="search-result"><div class="result-meta"><span class="file-type">${escapeHtml(doc.type)}</span><span>${escapeHtml(doc.caseName || 'Documento')}</span><span>·</span><span>Versión ${doc.currentVersion?.versionNumber || (index?1:3)}</span></div><h3>${escapeHtml(doc.title)}</h3><p>${escapeHtml(doc.excerpt || (apiMode === 'demo' ? 'Texto de ejemplo para la demostración.' : 'Este resultado no incluye un extracto.'))}</p><div class="result-footer">${icon('file')}Página ${doc.page || '—'}<span>·</span>${doc.score ? `Relevancia ${Math.round(doc.score * 100)}%` : 'Coincidencia documental'}</div></article>`).join('')}</div>`;
 }
+function citationParagraphs(detail) {
+	return String(detail || '')
+		.split(/\n{2,}/)
+		.map((part) => part.trim())
+		.filter(Boolean)
+		.slice(0, 4);
+}
+const analysisActions = [
+	{ prompt: '¿Cuál es el resumen de esta carpeta fiscal?', title: 'Resumen de carpeta', detail: 'Hechos y antecedentes', icon: 'file' },
+	{ prompt: '¿Quiénes son los investigados y agraviados?', title: 'Identificar partes', detail: 'Investigados y agraviados', icon: 'users' },
+	{ prompt: '¿Qué elementos de convicción existen?', title: 'Elementos de convicción', detail: 'Análisis documental', icon: 'balance' },
+	{ prompt: '¿Existen contradicciones entre las declaraciones?', title: 'Contradicciones', detail: 'Comparar declaraciones', icon: 'search' },
+];
+const moreAnalysisActions = [
+	{ prompt: '¿Qué declaró el testigo principal?', title: 'Testigo principal' },
+	{ prompt: '¿Cuál es la cronología de los hechos?', title: 'Cronología' },
+	{ prompt: '¿Qué argumentos presenta el recurso de apelación?', title: 'Apelación' },
+	{ prompt: '¿Qué fundamentos contiene la resolución judicial?', title: 'Fundamentos' },
+	{ prompt: '¿Qué diligencias se realizaron y cuáles quedan pendientes?', title: 'Diligencias' },
+	{ prompt: '¿Qué normas jurídicas se mencionan en los documentos?', title: 'Normas' },
+];
+function assistantMessageHtml(message, index) {
+	if (message.role === 'user') {
+		return `<div class="chat-row is-user" data-chat-index="${index}"><div class="chat-bubble user"><p>${escapeHtml(message.text)}</p></div></div>`;
+	}
+	if (message.status === 'processing') {
+		return `<div class="chat-row is-assistant" data-chat-index="${index}"><span class="chat-avatar" aria-hidden="true">${icon('sparkles')}</span><div class="chat-bubble assistant is-processing"><div class="processing-indicator" role="status"><span class="processing-dots" aria-hidden="true"><i></i><i></i><i></i></span><div><strong>Analizando documentos</strong><small>Revisando el texto autorizado de la carpeta fiscal…</small></div></div></div></div>`;
+	}
+	const citations = (message.citations || (message.citation ? [message.citation] : []))
+		.map((citation) => {
+			const paragraphs = citationParagraphs(citation.detail || citation.excerpt || '');
+			if (!paragraphs.length) return '';
+			return `<blockquote class="source-quote"><p class="source-quote-label">Fuente documental</p>${paragraphs.map((paragraph) => `<p class="source-quote-line">${escapeHtml(paragraph)}</p>`).join('')}</blockquote>`;
+		})
+		.join('');
+	const actions = message.status === 'failed'
+		? `<div class="chat-actions"><button type="button" data-chat-action="regenerate" data-chat-index="${index}">${icon('refresh')}<span>Reintentar</span></button></div>`
+		: `<div class="chat-actions"><button type="button" data-chat-action="copy" data-chat-index="${index}">${icon('copy')}<span>Copiar</span></button><button type="button" data-chat-action="export" data-chat-index="${index}">${icon('download')}<span>Exportar</span></button><button type="button" data-chat-action="regenerate" data-chat-index="${index}">${icon('refresh')}<span>Volver a generar</span></button></div>`;
+	return `<div class="chat-row is-assistant" data-chat-index="${index}"><span class="chat-avatar" aria-hidden="true">${icon('sparkles')}</span><div class="chat-bubble assistant"><div class="chat-bubble-label">Legal AI</div><p>${escapeHtml(message.text)}</p>${citations}${actions}</div></div>`;
+}
+function analysisGridHtml(ready) {
+	const cards = analysisActions.map((item) => `<button class="analysis-card" type="button" data-prompt="${escapeHtml(item.prompt)}" ${ready ? '' : 'disabled'}><span class="analysis-card-icon">${icon(item.icon)}</span><span class="analysis-card-copy"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.detail)}</small></span></button>`).join('');
+	const more = moreAnalysisActions.map((item) => `<button type="button" data-prompt="${escapeHtml(item.prompt)}" ${ready ? '' : 'disabled'}>${escapeHtml(item.title)}</button>`).join('');
+	return `<div class="analysis-starter"><p class="analysis-kicker">¿Qué necesitas analizar?</p><div class="analysis-grid">${cards}</div><details class="analysis-more"><summary>Otras consultas</summary><div class="analysis-more-list">${more}</div></details></div>`;
+}
+function assistantTreeHtml(caseQuery, documentQuery) {
+	const matches = cases.filter((item) => {
+		const caseText = `${item.reference || ''} ${item.title || ''}`.toLowerCase();
+		if (caseText.includes(caseQuery)) return true;
+		return documents.some((doc) => {
+			if (doc.caseId !== item.id) return false;
+			if (apiMode !== 'demo' && doc.status !== 'indexed') return false;
+			return `${doc.title || ''} ${doc.caseName || ''}`.toLowerCase().includes(caseQuery || documentQuery);
+		});
+	});
+	if (!matches.length) {
+		return '<div class="empty-state">No hay expedientes que coincidan.</div>';
+	}
+	return matches.map((item) => {
+		const expanded = Boolean(state.assistantExpandedCases[item.id]);
+		const caseDocs = documents.filter((doc) => {
+			if (doc.caseId !== item.id) return false;
+			if (apiMode !== 'demo' && doc.status !== 'indexed') return false;
+			return `${doc.title || ''} ${doc.caseName || ''}`.toLowerCase().includes(documentQuery);
+		});
+		const docsHtml = expanded
+			? (caseDocs.length
+				? caseDocs.map((doc) => `<button class="tree-file${doc.id === state.assistantDocumentId ? ' is-selected' : ''}" type="button" data-assistant-document="${escapeHtml(doc.id)}" data-search-text="${escapeHtml(`${doc.title || ''} ${doc.caseName || ''}`.toLowerCase())}">${icon('file')}<span>${escapeHtml(doc.title)}</span></button>`).join('')
+				: '<div class="tree-empty">Sin texto extraído</div>')
+			: '';
+		return `<div class="tree-case${item.id === state.assistantCaseId ? ' is-active' : ''}${expanded ? ' is-open' : ''}" data-search-text="${escapeHtml(`${item.reference || ''} ${item.title || ''}`.toLowerCase())}"><button class="tree-folder" type="button" data-assistant-case="${escapeHtml(item.id)}" aria-expanded="${expanded ? 'true' : 'false'}"><span class="tree-chevron">${icon('chevronRight')}</span>${icon('folder')}<span class="tree-folder-copy"><strong>${escapeHtml(item.reference || 'Expediente')}</strong><small>${escapeHtml(item.title || '')}</small></span></button><div class="tree-children">${docsHtml}</div></div>`;
+	}).join('');
+}
+function assistantPreviewBody(selectedDocument) {
+	if (!selectedDocument) {
+		return `<div class="preview-empty"><span class="assistant-orb">${icon('file')}</span><h3>Vista del documento</h3><p>Selecciona un expediente y un documento en la biblioteca para leer el texto extraído aquí mientras consultas al asistente.</p></div>`;
+	}
+	if (state.assistantPreviewStatus === 'loading') {
+		return `<div class="preview-empty"><p>Cargando texto extraído…</p></div>`;
+	}
+	if (state.assistantPreviewStatus === 'error') {
+		return `<div class="preview-empty"><p>No se pudo cargar el texto extraído.</p></div>`;
+	}
+	const text = (state.assistantPreviewText || '').trim();
+	if (!text) {
+		return `<div class="preview-empty"><p>Este documento todavía no tiene texto extraído.</p></div>`;
+	}
+	return `<pre class="preview-text" data-assistant-preview-text>${escapeHtml(text)}</pre>`;
+}
 export function renderAssistant() {
-	content().innerHTML = `${heading('ASISTENTE DOCUMENTAL','Legal AI','Respuestas fundamentadas en las fuentes de tu organización.')}<div class="chat-layout"><section class="panel chat-panel"><div class="chat-heading"><div class="chat-heading-copy"><span class="assistant-orb">${icon('sparkles')}</span><div><h2>Consulta documental</h2><small>Fuentes autorizadas · respuestas trazables</small></div></div><button class="button button-quiet" data-chat-clear>Nueva consulta</button></div><div class="chat-history" data-chat-history>${state.chat.length?state.chat.map((message)=>`<div class="chat-message ${message.role}"><p>${escapeHtml(message.text)}</p>${(message.citations || (message.citation ? [message.citation] : [])).map((citation)=>`<div class="citation-card">${icon('file')}<span><strong>${escapeHtml(citation.title)}</strong>${escapeHtml(citation.detail)}</span></div>`).join('')}</div>`).join(''):`<div class="chat-empty"><span class="assistant-orb">${icon('sparkles')}</span><h3>¿Qué necesitas encontrar?</h3><p>Pregunta sobre requisitos, compara versiones o resume un expediente. Legal AI responderá con citas a los documentos consultados.</p></div>`}</div><form class="chat-composer" data-chat-form><textarea name="question" rows="2" aria-label="Tu pregunta" placeholder="Pregunta sobre tus documentos..." required></textarea><button class="send-button" aria-label="Enviar consulta">${icon('send')}</button></form></section><aside class="panel chat-sources"><h3>Fuentes consultables</h3><p>El asistente busca solo en documentos a los que tienes acceso.</p><div class="source-item">${icon('file')}<span><strong>${apiMode === 'demo' ? '1.284 documentos indexados' : `${documents.filter((doc) => doc.status === 'indexed').length} documentos indexados`}</strong><small>${apiMode === 'demo' ? 'En 24 expedientes activos' : `En ${cases.length} expedientes`}</small></span></div><div class="source-item">${icon('shield')}<span><strong>Acceso por organización</strong><small>Permisos respetados en cada consulta</small></span></div></aside></div>`;
+	const caseQuery = (state.assistantCaseQuery || '').trim().toLowerCase();
+	const documentQuery = (state.assistantDocumentQuery || '').trim().toLowerCase();
+	const selectedCase = cases.find((item) => item.id === state.assistantCaseId);
+	const selectedDocument = documents.find((doc) => doc.id === state.assistantDocumentId);
+	const ready = Boolean(selectedCase && selectedDocument);
+	const collapsed = Boolean(state.assistantLibraryCollapsed);
+	const libraryWidth = Math.max(220, Math.min(420, Number(state.assistantLibraryWidth) || 280));
+	const chatWidth = Math.max(320, Math.min(580, Number(state.assistantChatWidth) || 420));
+	const caseLabel = selectedCase
+		? `${selectedCase.reference || 'Expediente'}${selectedCase.title ? ` · ${selectedCase.title}` : ''}`
+		: 'Sin carpeta fiscal seleccionada';
+	const history = state.chat.length
+		? state.chat.map((message, index) => assistantMessageHtml(message, index)).join('')
+		: analysisGridHtml(ready);
+	const followUps = state.chat.length
+		? `<div class="followup-bar"><p>Pregunta de seguimiento</p><div class="followup-chips">${analysisActions.slice(0, 3).map((item) => `<button type="button" data-prompt="${escapeHtml(item.prompt)}" ${ready && !state.assistantBusy ? '' : 'disabled'}>${escapeHtml(item.title)}</button>`).join('')}<details class="analysis-more compact"><summary>Más</summary><div class="analysis-more-list">${[...analysisActions.slice(3), ...moreAnalysisActions].map((item) => `<button type="button" data-prompt="${escapeHtml(item.prompt)}" ${ready && !state.assistantBusy ? '' : 'disabled'}>${escapeHtml(item.title)}</button>`).join('')}</div></details></div></div>`
+		: '';
+	const libraryPanel = collapsed
+		? `<aside class="panel assistant-library is-collapsed" aria-label="Biblioteca"><button class="library-rail" type="button" data-assistant-library-toggle title="Mostrar biblioteca">${icon('panelLeft')}<span>Biblioteca</span></button></aside>`
+		: `<aside class="panel assistant-library" style="width:${libraryWidth}px" data-assistant-library aria-label="Biblioteca de expedientes"><header class="library-heading"><div><p class="eyebrow">Biblioteca</p><h2>Expedientes</h2></div><button class="icon-button" type="button" data-assistant-library-toggle title="Ocultar biblioteca" aria-label="Ocultar biblioteca">${icon('chevronLeft')}</button></header><form class="picker-search" data-assistant-case-search><label class="sr-only" for="assistant-case-query">Buscar expediente o documento</label><input id="assistant-case-query" type="search" name="caseQuery" value="${escapeHtml(state.assistantCaseQuery || '')}" placeholder="Buscar expediente o documento"></form><div class="assistant-tree" data-assistant-case-list data-assistant-document-list>${assistantTreeHtml(caseQuery, documentQuery || caseQuery)}</div></aside>`;
+	content().innerHTML = `<div class="assistant-workspace chat-layout" data-assistant-workspace style="--assistant-library-width:${libraryWidth}px;--assistant-chat-width:${chatWidth}px">${libraryPanel}${collapsed ? '' : '<div class="assistant-resizer" data-assistant-resize="library" role="separator" aria-orientation="vertical" aria-label="Redimensionar biblioteca"></div>'}<section class="panel assistant-preview" data-assistant-preview><header class="preview-toolbar"><div class="preview-toolbar-copy">${icon('file')}<div><strong>${ready ? escapeHtml(selectedDocument.title) : 'Documento'}</strong><small>${ready ? escapeHtml(selectedCase.reference || selectedCase.title || '') : 'Sin selección'}</small></div></div><div class="preview-toolbar-actions">${collapsed ? `<button class="button button-quiet" type="button" data-assistant-library-toggle>${icon('panelLeft')}<span>Biblioteca</span></button>` : ''}${ready ? `<button class="button button-quiet" type="button" data-document-action="pdf" data-document-id="${escapeHtml(selectedDocument.id)}">Ver en PDF</button><button class="button button-quiet" type="button" data-document-action="text" data-document-id="${escapeHtml(selectedDocument.id)}">Ver completo</button>` : ''}</div></header><div class="preview-body" data-assistant-preview-body>${assistantPreviewBody(selectedDocument)}</div></section><div class="assistant-resizer" data-assistant-resize="chat" role="separator" aria-orientation="vertical" aria-label="Redimensionar chat"></div><section class="panel chat-panel" style="width:${chatWidth}px" data-assistant-chat><header class="chat-heading analysis-heading"><div class="chat-heading-copy"><span class="assistant-orb">${icon('sparkles')}</span><div><h2>Análisis de carpeta fiscal</h2><small>${escapeHtml(caseLabel)}${ready ? ` · ${escapeHtml(selectedDocument.title)}` : ''}</small></div></div><div class="chat-heading-meta">${ready ? '<span class="context-badge">Contexto activo</span>' : '<span class="context-badge is-idle">Sin contexto</span>'}<button class="button button-quiet" type="button" data-chat-clear ${state.chat.length ? '' : 'disabled'}>Nueva</button></div></header><div class="chat-history" data-chat-history>${history}</div><div class="chat-footer">${followUps}<form class="chat-composer" data-chat-form><textarea name="question" rows="2" aria-label="Tu pregunta" placeholder="${ready ? 'Escribe tu consulta sobre esta carpeta fiscal…' : 'Selecciona un documento primero'}" ${ready && !state.assistantBusy ? 'required' : 'disabled'}></textarea><div class="composer-actions"><button class="composer-icon" type="button" data-document-action="pdf" data-document-id="${ready ? escapeHtml(selectedDocument.id) : ''}" aria-label="Adjuntar vista PDF" ${ready ? '' : 'disabled'}>${icon('paperclip')}</button><button class="send-button" type="submit" aria-label="Enviar consulta" ${ready && !state.assistantBusy ? '' : 'disabled'}>${icon('send')}</button></div></form></div></section></div>`;
+	requestAnimationFrame(() => {
+		const historyEl = document.querySelector('[data-chat-history]');
+		if (historyEl && state.chat.length) historyEl.scrollTop = historyEl.scrollHeight;
+		refreshAssistantPreview(selectedDocument);
+	});
 }
 function deleteUserButton(user) {
 	if (!canManageUsers() || (state.user?.id && user.id === state.user.id)) return '';

@@ -178,15 +178,18 @@ class AuthorizationTest extends TestCase
 
         $conversation = $this->withToken($token)->postJson('/api/v1/conversaciones', [
             'title' => 'Consulta',
+            'caseId' => $case->id,
         ])->assertCreated()->json('data.id');
         $answer = $this->withToken($token)->postJson('/api/v1/conversaciones/'.$conversation.'/mensajes', [
             'question' => '¿Qué dice el documento sobre zeta-9?',
+            'caseId' => $case->id,
             'documentIds' => [$foreign->id],
         ]);
         $answer->assertStatus(422);
 
         $allowed = $this->withToken($token)->postJson('/api/v1/conversaciones/'.$conversation.'/mensajes', [
             'question' => '¿Qué plazo propio aparece?',
+            'caseId' => $case->id,
         ])->assertOk();
         $this->assertStringNotContainsString('zeta-9', (string) $allowed->json('content'));
         $this->assertNotSame($foreign->id, $allowed->json('citations.0.documentId'));

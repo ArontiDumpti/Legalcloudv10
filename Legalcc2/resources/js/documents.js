@@ -14,6 +14,7 @@ export function openDocumentMenu(button, documentId) {
 	if (!doc) return;
 	const actions = [
 		['text', 'Ver texto'],
+		['pdf', 'Ver en PDF'],
 		['download', 'Descargar'],
 		['versions', 'Ver versiones'],
 	];
@@ -78,6 +79,60 @@ export async function showDocumentText(doc) {
 		body.textContent = 'No se pudo cargar el texto extraído.';
 	}
 }
+export async function showDocumentPdf(doc) {
+	const dialog = document.getElementById('document-pdf-modal');
+	const status = dialog.querySelector('[data-pdf-status]');
+	const frame = dialog.querySelector('[data-pdf-frame]');
+	dialog.querySelector('[data-document-label]').textContent = doc.title;
+	if (dialog.dataset.pdfUrl) {
+		URL.revokeObjectURL(dialog.dataset.pdfUrl);
+		delete dialog.dataset.pdfUrl;
+	}
+	frame.hidden = true;
+	frame.removeAttribute('src');
+	status.hidden = false;
+	status.textContent = 'Cargando PDF…';
+	drawIcons(dialog);
+	if (!dialog.open) dialog.showModal();
+	if (apiMode === 'demo') {
+		status.textContent = 'En el modo de demostración no hay un PDF real para mostrar.';
+		return;
+	}
+	const versionId = doc.currentVersion?.id;
+	if (!versionId) {
+		status.textContent = 'Este documento todavía no tiene una versión descargable.';
+		return;
+	}
+	const token = readSession()?.accessToken;
+	try {
+		const response = await fetch(`${apiBase}${paths.download(doc.id, versionId)}`, {
+			headers: { Accept: '*/*', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+		});
+		if (response.status === 401) { clearSession(); showAuth(true); return; }
+		if (!response.ok) {
+			status.textContent = 'No se pudo abrir el PDF.';
+			return;
+		}
+		const raw = await response.blob();
+		const pdfBlob = raw.type.includes('pdf') ? raw : new Blob([raw], { type: 'application/pdf' });
+		const url = URL.createObjectURL(pdfBlob);
+		dialog.dataset.pdfUrl = url;
+		frame.src = url;
+		frame.hidden = false;
+		status.hidden = true;
+		const revoke = () => {
+			if (dialog.dataset.pdfUrl) {
+				URL.revokeObjectURL(dialog.dataset.pdfUrl);
+				delete dialog.dataset.pdfUrl;
+			}
+			frame.removeAttribute('src');
+			dialog.removeEventListener('close', revoke);
+		};
+		dialog.addEventListener('close', revoke);
+	} catch {
+		status.textContent = 'No se pudo abrir el PDF.';
+	}
+}
 export async function showDocumentVersions(doc) {
 	const dialog = document.getElementById('document-versions-modal');
 	const list = dialog.querySelector('[data-version-list]');
@@ -102,6 +157,7 @@ export async function runDocumentAction(action, documentId, versionId) {
 	}
 	if (action === 'versions') return showDocumentVersions(doc);
 	if (action === 'text') return showDocumentText(doc);
+	if (action === 'pdf') return showDocumentPdf(doc);
 	if (action === 'ocr') {
 		if (!can('documents.process')) return toast('Tu rol puede consultar documentos, no procesarlos.');
 	} else if (!can('documents.write')) return toast('Tu rol puede consultar documentos, no modificarlos.');

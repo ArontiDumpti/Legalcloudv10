@@ -15,41 +15,68 @@ class RagAnswerService
         private readonly VectorIndexService $vectors,
     ) {}
 
-    /** @return array{content: string, citations: list<array<string, mixed>>} */
-    public function answer(string $question, string $organizationId, array $filters = [], string $mode = 'answer'): array
-    {
-        $sources = $this->onlyAuthorized($this->retrieve($question, $organizationId, $filters), $organizationId);
+    /**
+     * @param  array{caseId?: string, documentIds?: list<string>}  $filters
+     * @return array{content: string, citations: list<array<string, mixed>>}
+     */
+    public function answer(
+        string $question,
+        string $organizationId,
+        array $filters = [],
+        string $mode = 'answer',
+        bool $allowExternalLegal = false,
+    ): array {
+        // 4–6. Embedding + búsqueda semántica/híbrida + fragmentos relevantes.
+        $retrieved = $this->retrieve($question, $organizationId, $filters);
+
+        // 7. Filtro final: solo documentos autorizados del tenant y carpeta.
+        $sources = $this->onlyAuthorized($retrieved, $organizationId, $filters);
         if ($sources === []) {
+            $empty = ! empty($filters['documentIds'])
+                ? 'Este documento todavía no tiene texto extraído. Extrae el texto antes de consultar al asistente.'
+                : 'No encontré fragmentos indexados y autorizados que permitan responder esta pregunta.';
+
             return [
-                'content' => 'No encontré fragmentos indexados y autorizados que permitan responder esta pregunta.',
+                'content' => $empty,
                 'citations' => [],
             ];
         }
 
+        // 8–9. LLM fundamentado en lo recuperado (conocimiento externo solo si se pidió).
         return [
-            'content' => $this->llm->answer($question, $sources, $mode),
+            'content' => $this->llm->answer($question, $sources, $mode, $allowExternalLegal),
             'citations' => array_map(fn (array $source) => $source['citation'], $sources),
         ];
     }
 
-    /** @return list<array{content: string, citation: array<string, mixed>}> */
+    /**
+     * @param  array{caseId?: string, documentIds?: list<string>}  $filters
+     * @return list<array{content: string, citation: array<string, mixed>}>
+     */
     private function retrieve(string $question, string $organizationId, array $filters): array
     {
         $lexical = $this->lexicalPassages($question, $organizationId, $filters);
+        $extracted = ! empty($filters['documentIds'])
+            ? $this->extractedTextPassages($question, $organizationId, $filters)
+            : [];
+
         if (! config('legalcloud.vector.enabled')) {
-            return $this->finalize($lexical);
+            return $this->finalize($extracted !== [] ? $extracted : $lexical);
         }
 
+        // 4–5. Embedding + búsqueda vectorial con los mismos filtros de tenant/carpeta/documento.
         $semantic = $this->semanticPassages($question, $organizationId, $filters);
-        if ($semantic === []) {
-            return $this->finalize($lexical);
+        $ranked = array_values(array_filter([$semantic, $lexical, $extracted], fn (array $list): bool => $list !== []));
+
+        if ($ranked === []) {
+            return [];
         }
-        if ($lexical === []) {
-            return $this->finalize($semantic);
+        if (count($ranked) === 1) {
+            return $this->finalize($ranked[0]);
         }
 
         return $this->finalize(ReciprocalRankFusion::fuse(
-            [$semantic, $lexical],
+            $ranked,
             fn (array $hit): string => implode('|', [
                 (string) ($hit['citation']['documentId'] ?? ''),
                 (string) ($hit['citation']['page'] ?? ''),
@@ -88,6 +115,134 @@ class RagAnswerService
                 ],
             ];
         }, $results['data'])));
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function extractedTextPassages(string $question, string $organizationId, array $filters): array
+    {
+        $documents = Document::query()
+            ->with('currentVersion')
+            ->where('organization_id', $organizationId)
+            ->whereIn('id', $filters['documentIds'])
+            ->when($filters['caseId'] ?? null, fn (Builder $query, string $caseId) => $query->where('case_id', $caseId))
+            ->orderBy('id')
+            ->get();
+
+        $sources = [];
+        foreach ($documents as $document) {
+            $version = $document->currentVersion;
+            $text = trim((string) $version?->extracted_text);
+            if ($text === '') {
+                continue;
+            }
+
+            $excerpt = $this->quoteExcerpt($text, $question);
+            $sources[] = [
+                'content' => mb_substr($text, 0, 100000),
+                'score' => 1.0,
+                'citation' => [
+                    'documentId' => $document->id,
+                    'versionId' => $version->id,
+                    'title' => $document->title,
+                    'page' => null,
+                    'excerpt' => $excerpt,
+                    'relevance' => 1.0,
+                ],
+            ];
+        }
+
+        return $sources;
+    }
+
+    private function quoteExcerpt(string $text, string $question, int $maxParagraphs = 4): string
+    {
+        $terms = collect(preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($question)) ?: [])
+            ->filter(fn (string $term) => mb_strlen($term) >= 4)
+            ->unique()
+            ->values();
+
+        $hintTerms = collect([
+            'imputad', 'agraviad', 'investigad', 'victima', 'ofendid', 'denunciad',
+            'disposici', 'decisi', 'resuelve', 'primero', 'primera', 'segundo', 'segunda',
+            'tercero', 'tercera', 'cuarto', 'cuarta', 'convicci', 'prueba', 'testigo',
+            'declar', 'contradic', 'cronolog', 'apelaci', 'recurso', 'fundament',
+            'diligenc', 'pendiente', 'articul', 'código', 'codigo', 'ley',
+        ]);
+        if ((bool) preg_match('/imputad|agraviad|partes|investigad|v[ií]ctima/iu', $question)) {
+            $terms = $terms->merge(['imputado', 'agraviado', 'investigado', 'víctima'])->unique()->values();
+        }
+        if ((bool) preg_match('/decisi|disposici|resuelve/iu', $question)) {
+            $terms = $terms->merge(['disposición', 'decisión', 'primera', 'segunda', 'tercera'])->unique()->values();
+        }
+        if ((bool) preg_match('/resumen|carpeta\s+fiscal/iu', $question)) {
+            $terms = $terms->merge(['hecho', 'imputado', 'agraviado', 'disposición', 'fiscal'])->unique()->values();
+        }
+        if ((bool) preg_match('/convicci[oó]n|pruebas?/iu', $question)) {
+            $terms = $terms->merge(['elemento', 'convicción', 'prueba', 'indicio'])->unique()->values();
+        }
+        if ((bool) preg_match('/testigo|declar/iu', $question)) {
+            $terms = $terms->merge(['testigo', 'declaración', 'manifestó'])->unique()->values();
+        }
+        if ((bool) preg_match('/contradic/iu', $question)) {
+            $terms = $terms->merge(['contradicción', 'discrepancia', 'inconsistencia'])->unique()->values();
+        }
+        if ((bool) preg_match('/cronolog|hechos/iu', $question)) {
+            $terms = $terms->merge(['fecha', 'hecho', 'día', 'ocurrió'])->unique()->values();
+        }
+        if ((bool) preg_match('/apelaci|recurso/iu', $question)) {
+            $terms = $terms->merge(['apelación', 'recurso', 'agravio', 'argumento'])->unique()->values();
+        }
+        if ((bool) preg_match('/fundament|resoluci/iu', $question)) {
+            $terms = $terms->merge(['fundamento', 'considerando', 'resolución'])->unique()->values();
+        }
+        if ((bool) preg_match('/diligenc|pendiente/iu', $question)) {
+            $terms = $terms->merge(['diligencia', 'pendiente', 'actuación'])->unique()->values();
+        }
+        if ((bool) preg_match('/norma|art[ií]culo|c[oó]digo|ley\b/iu', $question)) {
+            $terms = $terms->merge(['artículo', 'código', 'ley', 'decreto'])->unique()->values();
+        }
+
+        $paragraphs = preg_split('/(?:\r?\n\s*){2,}|\r?\n(?=(?:PRIMERA|SEGUNDA|TERCERA|CUARTA|QUINTA|PRIMERO|SEGUNDO|TERCERO|Imputad|Agraviad|Investigad|Decisi|Por tanto)\b)/iu', $text) ?: [];
+        $paragraphs = array_values(array_filter(array_map(
+            fn (string $paragraph): string => trim(preg_replace('/\s+/u', ' ', $paragraph) ?? $paragraph),
+            $paragraphs,
+        ), fn (string $paragraph): bool => mb_strlen($paragraph) >= 24));
+
+        if ($paragraphs === []) {
+            return mb_substr(preg_replace('/\s+/u', ' ', $text) ?? $text, 0, 320);
+        }
+
+        $scored = [];
+        foreach ($paragraphs as $index => $paragraph) {
+            $haystack = mb_strtolower($paragraph);
+            $score = 0;
+            foreach ($terms as $term) {
+                if (mb_stripos($haystack, $term) !== false) {
+                    $score += 2;
+                }
+            }
+            foreach ($hintTerms as $hint) {
+                if (mb_stripos($haystack, $hint) !== false) {
+                    $score += 1;
+                }
+            }
+            if ($score > 0) {
+                $scored[] = ['index' => $index, 'score' => $score, 'text' => mb_substr($paragraph, 0, 220)];
+            }
+        }
+
+        if ($scored === []) {
+            return implode("\n\n", array_map(
+                fn (string $paragraph): string => mb_substr($paragraph, 0, 220),
+                array_slice($paragraphs, 0, $maxParagraphs),
+            ));
+        }
+
+        usort($scored, fn (array $left, array $right): int => $right['score'] <=> $left['score'] ?: $left['index'] <=> $right['index']);
+        $selected = array_slice($scored, 0, $maxParagraphs);
+        usort($selected, fn (array $left, array $right): int => $left['index'] <=> $right['index']);
+
+        return implode("\n\n", array_column($selected, 'text'));
     }
 
     /** @return list<array<string, mixed>> */
@@ -143,16 +298,23 @@ class RagAnswerService
 
     /**
      * @param  list<array<string, mixed>>  $sources
+     * @param  array{caseId?: string, documentIds?: list<string>}  $filters
      * @return list<array<string, mixed>>
      */
-    private function onlyAuthorized(array $sources, string $organizationId): array
+    private function onlyAuthorized(array $sources, string $organizationId, array $filters = []): array
     {
         $ids = collect($sources)->map(fn (array $source) => $source['citation']['documentId'] ?? null)->filter()->unique()->values();
         if ($ids->isEmpty()) {
             return [];
         }
 
-        $allowed = Document::query()->where('organization_id', $organizationId)->whereIn('id', $ids)->pluck('id')->all();
+        $allowed = Document::query()
+            ->where('organization_id', $organizationId)
+            ->whereIn('id', $ids)
+            ->when($filters['caseId'] ?? null, fn (Builder $query, string $caseId) => $query->where('case_id', $caseId))
+            ->when($filters['documentIds'] ?? null, fn (Builder $query, array $documentIds) => $query->whereIn('id', $documentIds))
+            ->pluck('id')
+            ->all();
 
         return array_values(array_filter(
             $sources,

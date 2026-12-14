@@ -5,6 +5,7 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 use App\Http\Middleware\BindTenantContext;
+use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Middleware\RequirePermission;
 use App\Http\Middleware\RequireRole;
 use App\Domain\AI\EmbeddingProviderFailed;
@@ -21,9 +22,20 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'tenant.context' => BindTenantContext::class,
             'organization.active' => BindTenantContext::class,
+            'superadmin' => EnsureSuperAdmin::class,
             'role' => RequireRole::class,
             'permission' => RequirePermission::class,
         ]);
+        $middleware->redirectGuestsTo(function (Request $request) {
+            return $request->is('superadmin', 'superadmin/*')
+                ? route('superadmin.login')
+                : '/';
+        });
+        $middleware->redirectUsersTo(function (Request $request) {
+            return $request->is('superadmin', 'superadmin/*')
+                ? route('superadmin.dashboard')
+                : '/dashboard';
+        });
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

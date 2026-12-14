@@ -111,7 +111,7 @@
         <div class="landing-block-head">
             <p class="landing-kicker is-badge"><i data-icon="tag"></i>Planes</p>
             <h2 id="planes-title">Elige el plan de tu espacio</h2>
-            <p>Empieza sin costo o pasa al plan completo cuando el equipo lo necesite.</p>
+            <p>Empieza en Free y escala a Pro o Enterprise cuando tu institución lo necesite.</p>
         </div>
         <div class="landing-plan-grid">
             <article class="plan-card">
@@ -121,20 +121,36 @@
                     <li><i data-icon="check"></i>Resumen y expedientes</li>
                     <li><i data-icon="check"></i>Biblioteca de documentos</li>
                     <li><i data-icon="check"></i>Un espacio de trabajo</li>
+                    <li><i data-icon="check"></i>Hasta 3 cuentas</li>
                     <li><i data-icon="check"></i>Soporte por correo</li>
                 </ul>
                 <button class="landing-btn landing-btn-ghost" type="button" data-open-login>Iniciar sesión</button>
             </article>
-            <article class="plan-card is-premium">
-                <span class="plan-badge">Premium</span>
-                <p class="plan-price"><em>$49</em> <span>/ mes</span></p>
+            <article class="plan-card is-pro">
+                <span class="plan-badge">Pro</span>
+                <p class="plan-price"><em>$50</em> <span>/ mes</span></p>
                 <ul class="plan-list">
                     <li><i data-icon="check"></i>Todo lo de Free</li>
                     <li><i data-icon="check"></i>OCR y procesamiento</li>
                     <li><i data-icon="check"></i>Búsqueda y asistente IA</li>
                     <li><i data-icon="check"></i>Usuarios, roles y auditoría</li>
+                    <li><i data-icon="check"></i>Hasta 10 cuentas de empleados</li>
+                    <li><i data-icon="check"></i>Almacenamiento hasta 100 GB</li>
                 </ul>
                 <button class="landing-btn landing-btn-solid" type="button" data-open-login>Iniciar sesión</button>
+            </article>
+            <article class="plan-card is-enterprise">
+                <span class="plan-badge">Enterprise</span>
+                <p class="plan-price"><em>$350</em> <span>/ mes</span></p>
+                <ul class="plan-list">
+                    <li><i data-icon="check"></i>Todo lo de Pro</li>
+                    <li><i data-icon="check"></i>Cuentas de empleados ilimitadas</li>
+                    <li><i data-icon="check"></i>Almacenamiento ilimitado</li>
+                    <li><i data-icon="check"></i>Personalización según la región</li>
+                    <li><i data-icon="check"></i>Varios espacios y escala institucional</li>
+                    <li><i data-icon="check"></i>Prioridad en soporte y onboarding</li>
+                </ul>
+                <button class="landing-btn landing-btn-ghost" type="button" data-open-login>Iniciar sesión</button>
             </article>
         </div>
     </section>

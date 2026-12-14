@@ -50,6 +50,18 @@ class UserController extends Controller
     {
         $this->authorize('create', User::class);
         $organizationId = app(TenantContext::class)->assertOrganization($request->user()->organization_id);
+        $organization = $request->user()->organization;
+        if ($organization === null || $organization->id !== $organizationId) {
+            abort(403);
+        }
+        if ($organization->hasReachedUserSeatLimit()) {
+            $limit = $organization->userSeatLimit();
+
+            return response()->json([
+                'code' => 'plan_user_limit',
+                'message' => "Tu plan {$organization->planLabel()} permite hasta {$limit} cuentas. Mejora a Enterprise para cuentas ilimitadas.",
+            ], 422);
+        }
         $user = User::query()->create([
             ...$request->validated(),
             'organization_id' => $organizationId,

@@ -74,7 +74,11 @@ class AuthController extends Controller
         }
 
         $user = DB::transaction(function () use ($data, $slug): User {
-            $organization = Organization::query()->create(['name' => $data['organization'], 'slug' => $slug]);
+            $organization = Organization::query()->create([
+                'name' => $data['organization'],
+                'slug' => $slug,
+                'plan' => 'free',
+            ]);
 
             return User::queryWithoutTenant()->create([
                 'organization_id' => $organization->id,

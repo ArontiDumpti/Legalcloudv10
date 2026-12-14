@@ -7,9 +7,29 @@ use App\Http\Controllers\Api\V1\DocumentController;
 use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\ProcessingJobController;
 use App\Http\Controllers\Api\V1\UserController;
+use App\Http\Controllers\SuperAdmin\AuthController as SuperAdminAuthController;
+use App\Http\Controllers\SuperAdmin\DashboardController as SuperAdminDashboardController;
+use App\Http\Controllers\SuperAdmin\TenantController as SuperAdminTenantController;
 use App\Http\Controllers\Web\PageController;
 use App\Http\Controllers\Web\ProfileController;
 use Illuminate\Support\Facades\Route;
+
+Route::prefix('superadmin')->name('superadmin.')->group(function (): void {
+    Route::get('/login', [SuperAdminAuthController::class, 'showLogin'])->name('login');
+    Route::post('/login', [SuperAdminAuthController::class, 'login'])->middleware('throttle:10,1')->name('login.submit');
+
+    Route::middleware(['auth:superadmin', 'superadmin'])->group(function (): void {
+        Route::post('/logout', [SuperAdminAuthController::class, 'logout'])->name('logout');
+        Route::get('/', SuperAdminDashboardController::class)->name('dashboard');
+        Route::get('/tenants', [SuperAdminTenantController::class, 'index'])->name('tenants.index');
+        Route::get('/tenants/create', [SuperAdminTenantController::class, 'create'])->name('tenants.create');
+        Route::post('/tenants', [SuperAdminTenantController::class, 'store'])->name('tenants.store');
+        Route::get('/tenants/{organization}', [SuperAdminTenantController::class, 'show'])->name('tenants.show');
+        Route::post('/tenants/{organization}/suspend', [SuperAdminTenantController::class, 'suspend'])->name('tenants.suspend');
+        Route::post('/tenants/{organization}/activate', [SuperAdminTenantController::class, 'activate'])->name('tenants.activate');
+        Route::post('/tenants/{organization}/admins', [SuperAdminTenantController::class, 'storeAdmin'])->name('tenants.admins.store');
+    });
+});
 
 Route::get('/', [PageController::class, 'home']);
 Route::get('/dashboard', [PageController::class, 'dashboard']);

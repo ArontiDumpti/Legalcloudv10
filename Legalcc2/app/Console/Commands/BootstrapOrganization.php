@@ -46,7 +46,11 @@ class BootstrapOrganization extends Command
         }
 
         DB::transaction(function () use ($organizationName, $slug, $adminName, $email, $password): void {
-            $organization = Organization::query()->create(['name' => $organizationName, 'slug' => $slug]);
+            $organization = Organization::query()->create([
+                'name' => $organizationName,
+                'slug' => $slug,
+                'plan' => 'free',
+            ]);
             User::query()->create([
                 'organization_id' => $organization->id,
                 'name' => $adminName,

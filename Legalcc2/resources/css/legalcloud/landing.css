@@ -496,11 +496,11 @@ html.is-landing body { overflow: visible; }
 
 .landing-plan-grid {
 	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 420px));
+	grid-template-columns: repeat(3, minmax(0, 1fr));
 	justify-content: center;
 	gap: 16px;
 	margin-inline: auto;
-	max-width: 856px;
+	max-width: 1080px;
 }
 
 .plan-card {
@@ -515,9 +515,14 @@ html.is-landing body { overflow: visible; }
 	box-shadow: 0 10px 30px #1e2c240a;
 }
 
-.plan-card.is-premium {
+.plan-card.is-pro {
 	border-color: #d3e0a8;
 	background: linear-gradient(180deg, #f7fbe8 0%, #fff 46%);
+}
+
+.plan-card.is-enterprise {
+	border-color: #dcc9b0;
+	background: linear-gradient(180deg, #f8f1e7 0%, #fff 48%);
 }
 
 .plan-badge {
@@ -533,7 +538,8 @@ html.is-landing body { overflow: visible; }
 	text-transform: uppercase;
 }
 
-.plan-card.is-premium .plan-badge { background: #d5e87b; color: #24382f; }
+.plan-card.is-pro .plan-badge { background: #d5e87b; color: #24382f; }
+.plan-card.is-enterprise .plan-badge { background: #e8d2b5; color: #5a3a16; }
 
 .plan-card h3 {
 	margin: 0;

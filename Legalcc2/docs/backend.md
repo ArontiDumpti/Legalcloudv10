@@ -17,7 +17,13 @@ GRANT ALL PRIVILEGES ON legalcloud.* TO 'legalcloud'@'localhost';
 
 Copia `.env.example` a `.env`, genera `APP_KEY` con `php artisan key:generate` y configura host, puerto, base, usuario y contraseña. Para XAMPP local que use `root` sin contraseña, puedes usar esas credenciales solo en desarrollo; no las reutilices en cloud. Ejecuta `php artisan migrate` para crear el esquema. Usa `LEGALCLOUD_API_MODE=api` para activar HTTP en el frontend y `LEGALCLOUD_API_TOKEN_TTL_DAYS` para configurar expiración de tokens.
 
-Crea la primera organización y su administrador; la contraseña se solicita oculta y no queda en el historial:
+Crea el super administrador de plataforma (panel en `/superadmin`):
+
+```powershell
+php artisan legalcloud:bootstrap-superadmin root@legalcloud.platform --name="Platform Admin"
+```
+
+Desde ese panel puedes crear tenants (organizaciones) y sus administradores sin usar la consola. Si aún necesitas el bootstrap por CLI de un tenant:
 
 ```powershell
 php artisan legalcloud:bootstrap "Navarro & Asociados" admin@example.com --name="Mariana García"

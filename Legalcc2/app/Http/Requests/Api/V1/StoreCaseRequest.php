@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api\V1;
 
+use App\Domain\Cases\CaseMatters;
 use App\Models\LegalCase;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -31,6 +32,7 @@ class StoreCaseRequest extends FormRequest
             ],
             'title' => ['required', 'string', 'min:1', 'max:200'],
             'description' => ['nullable', 'string', 'max:5000'],
+            'matter' => ['required', Rule::in(CaseMatters::keys())],
             'categoryId' => ['nullable', Rule::exists('categories', 'id')->where('organization_id', $this->user()->organization_id)],
             'ownerId' => ['nullable', Rule::exists('users', 'public_id')->where('organization_id', $this->user()->organization_id)],
         ];

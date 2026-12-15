@@ -37,12 +37,21 @@ export const categories = [
     { id: 'cat-expedientes', name: 'Actuaciones', description: 'Escritos y anexos de cada expediente.', active: true },
 ];
 
+export const caseMatters = [
+    { id: 'laborales', name: 'Laborales', description: 'Relaciones de trabajo, beneficios y seguridad social.' },
+    { id: 'familiar', name: 'Familiar', description: 'Familia, alimentos, custodia y violencia familiar.' },
+    { id: 'administrativos', name: 'Administrativos y regulatorios', description: 'Procedimientos ante la administración y entes reguladores.' },
+    { id: 'corporativos', name: 'Corporativos y comerciales', description: 'Sociedades, contratos y actos de comercio.' },
+    { id: 'civil', name: 'Civil', description: 'Obligaciones, contratos y responsabilidad civil.' },
+    { id: 'penal', name: 'Penal', description: 'Procesos e investigaciones penales.' },
+];
+
 export const cases = [
-    { id: 'case-018', reference: 'EXP-2024-018', title: 'Revisión normativa de contratación pública', status: 'in_review', documents: 18, owner: 'Mariana García', updated: 'Hoy, 10:42' },
-    { id: 'case-011', reference: 'EXP-2024-011', title: 'Procedimiento de licencias ambientales', status: 'open', documents: 32, owner: 'Diego Navarro', updated: 'Hoy, 09:18' },
-    { id: 'case-023', reference: 'EXP-2024-023', title: 'Protección de datos personales', status: 'open', documents: 11, owner: 'Lucía Torres', updated: 'Ayer, 16:35' },
-    { id: 'case-007', reference: 'EXP-2023-007', title: 'Recursos administrativos — Distrito Norte', status: 'closed', documents: 46, owner: 'Mariana García', updated: '14 oct, 12:10' },
-    { id: 'case-025', reference: 'EXP-2026-025', title: 'Actualización de lineamientos internos', status: 'draft', documents: 4, owner: 'Andrés Ríos', updated: '13 oct, 15:24' },
+    { id: 'case-018', reference: 'EXP-2024-018', title: 'Revisión normativa de contratación pública', matter: 'administrativos', status: 'in_review', documents: 18, owner: 'Mariana García', updated: 'Hoy, 10:42' },
+    { id: 'case-011', reference: 'EXP-2024-011', title: 'Procedimiento de licencias ambientales', matter: 'administrativos', status: 'open', documents: 32, owner: 'Diego Navarro', updated: 'Hoy, 09:18' },
+    { id: 'case-023', reference: 'EXP-2024-023', title: 'Protección de datos personales', matter: 'civil', status: 'open', documents: 11, owner: 'Lucía Torres', updated: 'Ayer, 16:35' },
+    { id: 'case-007', reference: 'EXP-2023-007', title: 'Recursos administrativos — Distrito Norte', matter: 'laborales', status: 'closed', documents: 46, owner: 'Mariana García', updated: '14 oct, 12:10' },
+    { id: 'case-025', reference: 'EXP-2026-025', title: 'Actualización de lineamientos internos', matter: 'corporativos', status: 'draft', documents: 4, owner: 'Andrés Ríos', updated: '13 oct, 15:24' },
 ];
 
 export const documents = [
@@ -64,6 +73,7 @@ export const users = [
 export const state = {
     view: 'dashboard',
     filter: 'all',
+    matterFilter: 'all',
     categoryFilter: 'all',
     query: '',
     searchHits: null,

@@ -65,6 +65,7 @@ class CaseService
             'title' => $data['title'],
             'description' => $data['description'] ?? null,
             'status' => 'draft',
+            'matter' => $data['matter'],
         ]);
 
         $this->audit->record($request, $request->user(), 'case.created', 'case', $case->id);
@@ -76,7 +77,7 @@ class CaseService
     public function update(Request $request, LegalCase $case, array $data): LegalCase
     {
         $changes = [];
-        foreach (['title', 'description', 'status'] as $field) {
+        foreach (['title', 'description', 'status', 'matter'] as $field) {
             if (array_key_exists($field, $data)) {
                 $changes[$field] = $data[$field];
             }

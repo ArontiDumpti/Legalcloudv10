@@ -99,6 +99,7 @@ class AuthorizationTest extends TestCase
         $this->bearer($tokens['analyst'])->postJson('/api/v1/cases', [
             'reference' => 'EXP-ANALYST',
             'title' => 'Creado por analista',
+            'matter' => 'familiar',
         ])->assertCreated();
         $this->bearer($tokens['analyst'])->postJson('/api/v1/conversaciones', [
             'title' => 'Consulta del analista',

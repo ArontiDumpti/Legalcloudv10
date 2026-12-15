@@ -59,6 +59,7 @@ class ApiV1Test extends TestCase
             'reference' => 'EXP-2026-001',
             'title' => 'Revisión de normativa',
             'description' => 'Prueba de integración',
+            'matter' => 'laborales',
         ])->assertCreated()
             ->assertJsonPath('data.reference', 'EXP-2026-001')
             ->assertJsonPath('data.ownerId', $user->public_id);
@@ -254,6 +255,7 @@ class ApiV1Test extends TestCase
         $this->withToken($this->login($manager))->postJson('/api/v1/cases', [
             'reference' => 'EXP-DASH-001',
             'title' => 'Dashboard test case',
+            'matter' => 'administrativos',
         ])->assertCreated();
 
         Auth::forgetGuards();
@@ -296,6 +298,7 @@ class ApiV1Test extends TestCase
         $this->withToken($this->login($manager))->postJson('/api/v1/cases', [
             'reference' => 'EXP-ROLE-001',
             'title' => 'Expediente visible',
+            'matter' => 'familiar',
         ])->assertCreated();
 
         Auth::forgetGuards();

@@ -26,6 +26,7 @@ class CaseDeletionTest extends TestCase
         $created = $this->withToken($this->token($admin))->postJson('/api/v1/expedientes', [
             'reference' => 'EXP-DELETE',
             'title' => 'Expediente para eliminar',
+            'matter' => 'civil',
         ])->assertCreated();
         $caseId = $created->json('data.id');
 

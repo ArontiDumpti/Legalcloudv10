@@ -22,6 +22,21 @@ class DashboardController extends Controller
                 'total' => (clone $cases)->count(),
                 'open' => (clone $cases)->where('status', 'open')->count(),
                 'inReview' => (clone $cases)->where('status', 'in_review')->count(),
+                'active' => (clone $cases)->whereNotIn('status', ['closed', 'archived'])->count(),
+                'matters' => (clone $cases)
+                    ->reorder()
+                    ->select('matter')
+                    ->selectRaw('COUNT(*) as total')
+                    ->selectRaw("SUM(CASE WHEN status NOT IN ('closed', 'archived') THEN 1 ELSE 0 END) as active")
+                    ->groupBy('matter')
+                    ->get()
+                    ->map(fn ($row) => [
+                        'matter' => $row->matter,
+                        'total' => (int) $row->total,
+                        'active' => (int) $row->active,
+                    ])
+                    ->values()
+                    ->all(),
             ];
         }
 

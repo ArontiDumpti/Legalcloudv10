@@ -35,7 +35,7 @@ function changeView(view, push = true) {
 		if (viewNames[view]) denyView();
 		return;
 	}
-	state.view = view; state.query = ''; state.filter = 'all'; state.categoryFilter = 'all'; state.searchHits = null;
+	state.view = view; state.query = ''; state.filter = 'all'; state.matterFilter = 'all'; state.categoryFilter = 'all'; state.searchHits = null;
 	if (push && viewPaths[view] && location.pathname !== viewPaths[view]) history.pushState({ view }, '', viewPaths[view]);
 	closeNavigation();
 	render(); window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -145,6 +145,7 @@ document.addEventListener('click',async(event)=>{
 	const documentAction=event.target.closest('[data-document-action]');
 	if(documentAction){const {documentAction:action,documentId,versionId}=documentAction.dataset;closeDocumentMenu();await runDocumentAction(action,documentId,versionId);return;}
 	if(!event.target.closest('[data-document-menu-panel]'))closeDocumentMenu();
+	const matterJump=event.target.closest('[data-matter-jump]');if(matterJump){changeView('cases');state.matterFilter=matterJump.dataset.matterJump||'all';render();return;}
 	const nav=event.target.closest('[data-nav]');if(nav)return changeView(nav.dataset.nav);
 	const action=event.target.closest('[data-action]')?.dataset.action;
 	if(action==='delete-case'){const button=event.target.closest('[data-action="delete-case"]');if(!can('cases.write'))return toast('Tu rol puede consultar expedientes, no eliminarlos.');if(apiMode==='demo')return toast('En el modo de demostración los expedientes son de ejemplo.');const dialog=document.getElementById('delete-case-modal');dialog.dataset.caseId=button.dataset.caseId;dialog.querySelector('[data-delete-case-name]').textContent=button.dataset.caseTitle||'este expediente';const phrase=dialog.querySelector('[data-delete-case-phrase]');phrase.value='';dialog.querySelector('[data-delete-case-submit]').disabled=true;dialog.showModal();drawIcons(dialog);phrase.focus();return;}
@@ -267,6 +268,17 @@ document.addEventListener('input',(event)=>{
 });
 document.addEventListener('change',(event)=>{
 	if(event.target.matches('[data-status-filter]')){state.filter=event.target.value;window.requestAnimationFrame(()=>render());return;}
+	if(event.target.matches('[data-matter-filter]')){state.matterFilter=event.target.value;window.requestAnimationFrame(()=>render());return;}
+	if(event.target.matches('[data-case-matter]')){
+		const select=event.target;const id=select.dataset.caseMatter;const matter=select.value;const item=cases.find((entry)=>entry.id===id);
+		if(!can('cases.write')||!item||!matter||item.matter===matter){if(item)select.value=item.matter||'';return;}
+		const previous=item.matter||'';item.matter=matter;select.disabled=true;
+		if(apiMode==='demo'){select.disabled=false;toast('Categoría actualizada.');return;}
+		request(`${paths.cases}/${id}`,{method:'PATCH',body:JSON.stringify({matter})})
+			.then(()=>toast('Categoría actualizada.'))
+			.catch(()=>{item.matter=previous||null;select.value=previous;toast('No se pudo cambiar la categoría.');})
+			.finally(()=>{select.disabled=false;});
+	}
 	if(event.target.matches('[data-category-filter]')){state.categoryFilter=event.target.value;window.requestAnimationFrame(()=>render());return;}
 	if(event.target.matches('[data-case-status]')){
 		const select=event.target;const id=select.dataset.caseStatus;const status=select.value;const item=cases.find((entry)=>entry.id===id);

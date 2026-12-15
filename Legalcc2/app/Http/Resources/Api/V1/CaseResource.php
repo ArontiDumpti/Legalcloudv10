@@ -15,6 +15,7 @@ class CaseResource extends JsonResource
             'title' => $this->title,
             'description' => $this->description,
             'status' => $this->status,
+            'matter' => $this->matter,
             'categoryId' => $this->category_id,
             'ownerId' => $this->owner_id,
             'documentCount' => $this->whenCounted('documents', $this->documents_count ?? 0),

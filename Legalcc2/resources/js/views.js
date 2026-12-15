@@ -2,7 +2,7 @@ import { refreshAssistantPreview } from './assistant-preview';
 import { icon, drawIcons } from './icons';
 import { emphasize, escapeHtml, formatWhen, initials, pill } from './format';
 import {
-    allowedViews, apiMode, can, canManageUsers, cases, categories, content, documents, roleLabel, state, users, viewNames,
+    allowedViews, apiMode, can, canManageUsers, caseMatters, cases, categories, content, documents, roleLabel, state, users, viewNames,
 } from './store';
 
 export function heading(eyebrow, title, subtitle, actions = '') { return `<div class="page-heading"><div><p class="eyebrow">${eyebrow}</p><h1>${title}</h1><p>${subtitle}</p></div><div class="heading-actions">${actions}</div></div>`; }
@@ -24,8 +24,8 @@ export function renderLiveDashboard() {
 		? `<button class="kpi" type="button" data-nav="ocr"><div class="kpi-label">Extracción en cola<span class="kpi-icon coral">${icon('scan')}</span></div><div class="kpi-value">${String(queued).padStart(2, '0')}</div><div class="kpi-caption">${failed} con error · ver procesamiento</div></button>`
 		: can('assistant.use')
 			? `<button class="kpi" type="button" data-nav="assistant"><div class="kpi-label">Asistente IA<span class="kpi-icon">${icon('sparkles')}</span></div><div class="kpi-value">IA</div><div class="kpi-caption">Consultar con fuentes autorizadas</div></button>`
-			: can('categories.manage')
-				? `<button class="kpi" type="button" data-nav="categories"><div class="kpi-label">Categorías<span class="kpi-icon">${icon('folder')}</span></div><div class="kpi-value">${categories.length}</div><div class="kpi-caption">criterios de clasificación</div></button>`
+			: can('categories.read')
+				? `<button class="kpi" type="button" data-nav="categories"><div class="kpi-label">Categorías<span class="kpi-icon">${icon('folder')}</span></div><div class="kpi-value">${Array.isArray(metrics.cases?.matters) ? metrics.cases.matters.filter((item) => item.matter && item.total > 0).length : new Set(cases.map((item) => item.matter).filter(Boolean)).size}</div><div class="kpi-caption">con expedientes · ver resumen</div></button>`
 				: `<button class="kpi" type="button" data-nav="search"><div class="kpi-label">Búsqueda<span class="kpi-icon">${icon('search')}</span></div><div class="kpi-value">${documents.length}</div><div class="kpi-caption">consultar documentos autorizados</div></button>`;
 	const activityPanel = can('audit.read') ? `<section class="panel"><div class="panel-heading"><div><h2>Actividad reciente</h2><p>Operaciones registradas en tu espacio</p></div><button class="panel-link" data-nav="audit">Ver auditoría ${icon('arrowRight')}</button></div><div class="activity-list">${activity}</div></section>` : '';
 	const processingPanel = can('documents.process') ? `<section class="panel"><div class="panel-heading"><div><h2>Procesamiento</h2><p>Estado real de la cola. Un error no se muestra como terminado.</p></div></div><div class="processing-row"><span class="processing-symbol">${icon('scan')}</span><span class="processing-copy"><strong>Extracción de texto</strong><small>${queued ? 'Documentos en proceso' : failed ? 'Hay extracciones con error' : 'Sin pendientes'}</small></span><span class="processing-count">${String(queued).padStart(2, '0')}</span></div><div class="processing-row"><span class="processing-symbol">${icon('sparkles')}</span><span class="processing-copy"><strong>Texto extraído</strong><small>Disponible para consulta. La indexación semántica depende del proveedor.</small></span><span class="processing-count">${indexed}</span></div></section>` : '';
@@ -46,11 +46,18 @@ export function dashboard() {
 	</div></div>`;
 }
 export function renderCases() {
-	const list = cases.filter((item) => `${item.title} ${item.reference} ${item.owner}`.toLowerCase().includes(state.query.toLowerCase()) && (state.filter === 'all' || item.status === state.filter));
+	const matterName = (id) => caseMatters.find((item) => item.id === id)?.name || '';
+	const matterFilter = state.matterFilter || 'all';
+	const matchesMatter = (item) => matterFilter === 'all' || (matterFilter === 'none' ? !item.matter : item.matter === matterFilter);
+	const list = cases.filter((item) => `${item.title} ${item.reference} ${item.owner} ${matterName(item.matter)}`.toLowerCase().includes(state.query.toLowerCase()) && (state.filter === 'all' || item.status === state.filter) && matchesMatter(item));
+	const matterOptions = caseMatters.map((matter) => `<option value="${matter.id}">${escapeHtml(matter.name)}</option>`).join('') + ((cases.some((item) => !item.matter) || matterFilter === 'none') ? '<option value="none">Sin categoría</option>' : '');
 	const statusCell = (item) => can('cases.write') ? `<select class="filter-select" aria-label="Estado del expediente" data-case-status="${escapeHtml(item.id)}">${[['draft','Borrador'],['open','Abierto'],['in_review','En revisión'],['closed','Cerrado'],['archived','Archivado']].map(([value,label])=>`<option value="${value}"${item.status===value?' selected':''}>${label}</option>`).join('')}</select>` : pill(item.status);
+	const matterCell = (item) => can('cases.write') ? `<select class="filter-select matter-select" aria-label="Categoría del expediente" data-case-matter="${escapeHtml(item.id)}"><option value="">Sin categoría</option>${caseMatters.map((matter) => `<option value="${matter.id}"${item.matter===matter.id?' selected':''}>${escapeHtml(matter.name)}</option>`).join('')}</select>` : escapeHtml(matterName(item.matter) || 'Sin categoría');
 	const deleteCell = (item) => can('cases.write') ? `<td class="row-action"><button class="icon-button icon-button-danger" type="button" aria-label="Eliminar expediente" title="Eliminar expediente" data-action="delete-case" data-case-id="${escapeHtml(item.id)}" data-case-title="${escapeHtml(item.title)}">${icon('trash')}</button></td>` : '';
-	content().innerHTML = `${heading('GESTIÓN DOCUMENTAL','Expedientes', can('cases.write') ? 'Organiza los asuntos y consulta su estado documental.' : 'Consulta los expedientes a los que tienes acceso.', can('cases.write') ? `<button class="button button-primary" data-action="new-case">${icon('filePlus')}<span>Nuevo expediente</span></button>` : '')}<div class="list-toolbar"><label class="list-search">${icon('search')}<input type="search" placeholder="Buscar expediente o referencia" aria-label="Buscar expediente" data-list-search value="${escapeHtml(state.query)}"></label><select class="filter-select" aria-label="Filtrar por estado" data-status-filter><option value="all">Todos los estados</option><option value="open">Abierto</option><option value="in_review">En revisión</option><option value="draft">Borrador</option><option value="closed">Cerrado</option></select></div><section class="panel list-panel"><div class="table-wrap"><table class="data-table"><thead><tr><th>Expediente</th><th>Estado</th><th>Documentos</th><th>Responsable</th><th>Última actividad</th>${can('cases.write') ? '<th></th>' : ''}</tr></thead><tbody>${list.length?list.map((item)=>`<tr><td><div class="file-copy"><strong>${escapeHtml(item.title)}</strong><small class="case-reference">${escapeHtml(item.reference)}</small></div></td><td>${statusCell(item)}</td><td>${item.documents}</td><td><span class="owner-chip"><span class="owner-avatar">${initials(item.owner)}</span>${escapeHtml(item.owner)}</span></td><td>${escapeHtml(item.updated)}</td>${deleteCell(item)}</tr>`).join(''):`<tr><td colspan="${can('cases.write') ? 6 : 5}"><div class="empty-state">No se encontraron expedientes.</div></td></tr>`}</tbody></table></div></section>`;
+	const columns = can('cases.write') ? 7 : 6;
+	content().innerHTML = `${heading('GESTIÓN DOCUMENTAL','Expedientes', can('cases.write') ? 'Organiza los asuntos y consulta su estado documental.' : 'Consulta los expedientes a los que tienes acceso.', can('cases.write') ? `<button class="button button-primary" data-action="new-case">${icon('filePlus')}<span>Nuevo expediente</span></button>` : '')}<div class="list-toolbar"><label class="list-search">${icon('search')}<input type="search" placeholder="Buscar expediente o referencia" aria-label="Buscar expediente" data-list-search value="${escapeHtml(state.query)}"></label><select class="filter-select" aria-label="Filtrar por categoría" data-matter-filter><option value="all">Todas las categorías</option>${matterOptions}</select><select class="filter-select" aria-label="Filtrar por estado" data-status-filter><option value="all">Todos los estados</option><option value="open">Abierto</option><option value="in_review">En revisión</option><option value="draft">Borrador</option><option value="closed">Cerrado</option></select></div><section class="panel list-panel"><div class="table-wrap"><table class="data-table"><thead><tr><th>Expediente</th><th>Categoría</th><th>Estado</th><th>Documentos</th><th>Responsable</th><th>Última actividad</th>${can('cases.write') ? '<th></th>' : ''}</tr></thead><tbody>${list.length?list.map((item)=>`<tr><td><div class="file-copy"><strong>${escapeHtml(item.title)}</strong><small class="case-reference">${escapeHtml(item.reference)}</small></div></td><td>${matterCell(item)}</td><td>${statusCell(item)}</td><td>${item.documents}</td><td><span class="owner-chip"><span class="owner-avatar">${initials(item.owner)}</span>${escapeHtml(item.owner)}</span></td><td>${escapeHtml(item.updated)}</td>${deleteCell(item)}</tr>`).join(''):`<tr><td colspan="${columns}"><div class="empty-state">No se encontraron expedientes.</div></td></tr>`}</tbody></table></div></section>`;
 	content().querySelector('[data-status-filter]').value = state.filter;
+	content().querySelector('[data-matter-filter]').value = matterFilter;
 }
 export function renderDocuments() {
 	const list = documents.filter((doc) => `${doc.title} ${doc.caseName} ${doc.owner}`.toLowerCase().includes(state.query.toLowerCase()) && (state.filter === 'all' || doc.status === state.filter) && (state.categoryFilter === 'all' || doc.categoryId === state.categoryFilter));
@@ -227,9 +234,40 @@ export function renderAudit() {
 	}
 	content().innerHTML = `${heading('TRAZABILIDAD','Registro de auditoría','Historial de operaciones y consultas realizadas en la plataforma.')}<section class="panel"><div class="panel-heading"><div><h2>Actividad reciente</h2><p>Los eventos de auditoría son inmutables.</p></div></div><div class="activity-list"><div class="activity-item"><span class="activity-marker">${icon('upload')}</span><div class="activity-copy"><p><strong>Mariana García</strong> cargó Resolución 118/2024 — Requisitos de contratación</p><small>document.uploaded · EXP-2024-018 · 16 oct 2026, 10:42</small></div></div><div class="activity-item"><span class="activity-marker">${icon('sparkles')}</span><div class="activity-copy"><p><strong>Lucía Torres</strong> consultó: “¿Qué requisitos establece la resolución para contratar?”</p><small>assistant.query · 3 fuentes consultadas · 16 oct 2026, 10:06</small></div></div><div class="activity-item"><span class="activity-marker">${icon('check')}</span><div class="activity-copy"><p><strong>Diego Navarro</strong> cambió el estado de un expediente a En revisión</p><small>case.status_changed · EXP-2024-011 · 16 oct 2026, 09:18</small></div></div></div></section>`;
 }
+function caseIsActive(status) {
+	return !['closed', 'archived'].includes(status);
+}
+function matterTally() {
+	const rows = state.metrics?.cases?.matters;
+	if (Array.isArray(rows)) {
+		return {
+			total: state.metrics.cases.total ?? 0,
+			active: state.metrics.cases.active ?? 0,
+			byMatter: Object.fromEntries(rows.map((row) => [row.matter || 'none', { total: row.total || 0, active: row.active || 0 }])),
+		};
+	}
+	const byMatter = {};
+	cases.forEach((item) => {
+		const key = item.matter || 'none';
+		const current = byMatter[key] || { total: 0, active: 0 };
+		current.total += 1;
+		if (caseIsActive(item.status)) current.active += 1;
+		byMatter[key] = current;
+	});
+	return { total: cases.length, active: cases.filter((item) => caseIsActive(item.status)).length, byMatter };
+}
 export function renderCategories() {
-	const rowsHtml = categories.length ? categories.map((category) => `<tr><td><strong>${escapeHtml(category.name)}</strong><br><small>${escapeHtml(category.description || '')}</small></td><td>${category.active === false ? pill('archived') : pill('indexed')}</td>${can('categories.manage') ? `<td>${category.active === false ? '' : `<button class="button button-quiet" type="button" data-action="edit-category" data-category-id="${escapeHtml(category.id)}">Editar</button> <button class="button button-quiet button-danger" type="button" data-action="deactivate-category" data-category-id="${escapeHtml(category.id)}">Desactivar</button>`}</td>` : ''}</tr>`).join('') : `<tr><td colspan="${can('categories.manage') ? 3 : 2}"><div class="empty-state">No hay categorías.</div></td></tr>`;
-	content().innerHTML = `${heading('ORGANIZACIÓN','Categorías', can('categories.manage') ? 'Crea y desactiva los criterios de clasificación. Una categoría en uso se desactiva, no se borra.' : 'Estas etiquetas sirven para filtrar. Tu rol no administra categorías.', can('categories.manage') ? `<button class="button button-primary" data-action="new-category">${icon('filePlus')}<span>Nueva categoría</span></button>` : '')}<section class="panel list-panel"><div class="table-wrap"><table class="data-table"><thead><tr><th>Categoría</th><th>Estado</th>${can('categories.manage') ? '<th>Acciones</th>' : ''}</tr></thead><tbody>${rowsHtml}</tbody></table></div></section>`;
+	const summary = matterTally();
+	const countOf = (id) => summary.byMatter[id] || { total: 0, active: 0 };
+	const associated = (total) => total === 1 ? '1 expediente asociado' : `${total} expedientes asociados`;
+	const row = (id, name, description) => {
+		const count = countOf(id);
+		const empty = count.total === 0;
+		return `<button class="category-summary-row" type="button" data-matter-jump="${escapeHtml(id)}"><span class="processing-symbol">${icon('folder')}</span><span class="processing-copy"><strong>${escapeHtml(name)}</strong><small>${escapeHtml(description)}</small><small>${associated(count.total)}</small></span><span class="category-summary-side${empty ? ' is-empty' : ''}"><strong>${count.active}</strong><small>${count.active === 1 ? 'activo' : 'activos'}</small></span></button>`;
+	};
+	const used = caseMatters.filter((matter) => countOf(matter.id).total > 0).length + (countOf('none').total > 0 ? 1 : 0);
+	const uncategorized = countOf('none').total > 0 ? row('none', 'Sin categoría', 'Expedientes que todavía no tienen un tipo asignado.') : '';
+	content().innerHTML = `${heading('ORGANIZACIÓN','Categorías','Resumen de los expedientes según su categoría. Un expediente activo no está cerrado ni archivado.')}<section class="kpi-grid is-three"><div class="kpi"><div class="kpi-label">Total de expedientes<span class="kpi-icon">${icon('folder')}</span></div><div class="kpi-value">${summary.total}</div><div class="kpi-caption">en la organización</div></div><div class="kpi"><div class="kpi-label">Expedientes activos<span class="kpi-icon">${icon('check')}</span></div><div class="kpi-value">${summary.active}</div><div class="kpi-caption">${summary.total - summary.active} cerrados o archivados</div></div><div class="kpi"><div class="kpi-label">Categorías en uso<span class="kpi-icon amber">${icon('folder')}</span></div><div class="kpi-value">${used}</div><div class="kpi-caption">de ${caseMatters.length} tipos</div></div></section><section class="panel"><div class="panel-heading"><div><h2>Categorías registradas</h2><p>Cuántos expedientes comparten cada tipo, y cuántos de ellos siguen activos.</p></div><span class="category-summary-badge">${used === 1 ? '1 con expedientes' : `${used} con expedientes`}</span></div>${caseMatters.map((matter) => row(matter.id, matter.name, matter.description)).join('')}${uncategorized}</section>`;
 }
 export function renderOcr() {
 	const queue = documents.filter((doc) => ['processing', 'uploaded', 'review', 'failed'].includes(doc.status));

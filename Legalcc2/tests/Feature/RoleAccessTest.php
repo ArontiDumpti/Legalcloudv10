@@ -25,6 +25,7 @@ class RoleAccessTest extends TestCase
         $this->withToken($this->token($admin))->postJson('/api/v1/expedientes', [
             'reference' => 'EXP-ADMIN',
             'title' => 'Expediente del administrador',
+            'matter' => 'civil',
         ])->assertCreated();
         $this->withToken($this->token($admin))->postJson('/api/v1/documentos/archivo')->assertUnprocessable();
         $this->withToken($this->token($admin))->postJson('/api/v1/conversaciones', ['title' => 'Consulta'])->assertCreated();
@@ -36,6 +37,7 @@ class RoleAccessTest extends TestCase
         $this->withToken($this->token($manager))->postJson('/api/v1/expedientes', [
             'reference' => 'EXP-RM',
             'title' => 'Expediente del responsable',
+            'matter' => 'penal',
         ])->assertCreated();
         $this->withToken($this->token($manager))->postJson('/api/v1/categorias', ['name' => 'Otra'])->assertForbidden();
         $this->withToken($this->token($manager))->getJson('/api/v1/audit-events')->assertOk();
@@ -46,6 +48,7 @@ class RoleAccessTest extends TestCase
         $this->withToken($this->token($analyst))->postJson('/api/v1/expedientes', [
             'reference' => 'EXP-ANALYST',
             'title' => 'Expediente del analista',
+            'matter' => 'corporativos',
         ])->assertCreated();
         $this->withToken($this->token($analyst))->postJson('/api/v1/categorias', ['name' => 'Analista'])->assertForbidden();
         $this->withToken($this->token($analyst))->getJson('/api/v1/audit-events')->assertForbidden();

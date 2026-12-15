@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Crypt;
 
-#[Fillable(['organization_id', 'category_id', 'owner_id', 'reference', 'reference_hash', 'title', 'description', 'status'])]
+#[Fillable(['organization_id', 'category_id', 'owner_id', 'reference', 'reference_hash', 'title', 'description', 'status', 'matter'])]
 class LegalCase extends Model
 {
     use BelongsToTenant, HasUuids, SoftDeletes;

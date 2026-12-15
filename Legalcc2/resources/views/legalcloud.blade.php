@@ -315,6 +315,7 @@
     <form class="form-stack" data-case-form>
         <label>Referencia<input name="reference" placeholder="EXP-2026-025" required maxlength="80"></label>
         <label>Nombre del expediente<input name="title" placeholder="Ej. Revisión normativa de contratación" required maxlength="200"></label>
+        <label>Categoría<select name="matter" required><option value="" selected disabled>Elige una categoría</option><option value="laborales">Laborales</option><option value="familiar">Familiar</option><option value="administrativos">Administrativos y regulatorios</option><option value="corporativos">Corporativos y comerciales</option><option value="civil">Civil</option><option value="penal">Penal</option></select></label>
         <label>Descripción<textarea name="description" rows="3" placeholder="Contexto o notas iniciales"></textarea></label>
         <div class="form-actions"><button class="button button-quiet" type="button" data-dismiss>Cancelar</button><button class="button button-primary" type="submit">Crear expediente <i data-icon="arrow-right"></i></button></div>
     </form>

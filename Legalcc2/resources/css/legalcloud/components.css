@@ -40,6 +40,10 @@
 .data-table td:first-child { white-space: normal; }
 .data-table th { padding: 14px 18px; color: #4f5c52; font-size: 13px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
 .data-table td { padding: 16px 18px; border-top: 1px solid #f0f1ec; color: #3c4940; font-size: 15px; }
+.data-table .row-action { width: 64px; padding-right: 12px; text-align: right; }
+.data-table .icon-button { width: 36px; height: 36px; }
+.icon-button-danger { color: #8d4d42; }
+.icon-button-danger:hover { color: #7a3b32; background: #fbf6f4; border-color: #e4cfc9; }
 .data-table tbody tr:hover { background: #f7faf6; }
 .file-cell { display: flex; align-items: center; gap: 12px; min-width: 220px; }
 .file-type { display: grid; place-items: center; width: 42px; height: 46px; border-radius: 6px; color: #a5584e; background: #f7e9e6; font-size: 11px; font-weight: 700; }
@@ -817,6 +821,8 @@ dialog:not([open]) { display: none !important; }
 .modal-eyebrow { color: #526056; font-size: 12px; font-weight: 700; letter-spacing: .12em; }
 .modal h2 { margin: 8px 0 0; color: #28352c; font-family: var(--display); font-size: 32px; font-weight: 400; }
 .modal-description { margin: 8px 0 20px; color: var(--muted); font-size: 16px; line-height: 1.5; }
+.confirm-phrase { margin: -8px 0 16px; color: #8d4d42; font-weight: 700; }
+.button:disabled { opacity: .45; cursor: not-allowed; }
 .form-stack { display: grid; gap: 14px; }
 .form-stack > label:not(.drop-zone) { display: grid; gap: 6px; color: #314036; font-size: 14px; font-weight: 600; }
 .form-stack input:not([type=file]), .form-stack textarea, .form-stack select { width: 100%; min-height: 46px; padding: 10px 12px; border: 1px solid #d5dbd3; border-radius: 8px; color: #243028; background: #fff; font-size: 16px; font-weight: 400; }

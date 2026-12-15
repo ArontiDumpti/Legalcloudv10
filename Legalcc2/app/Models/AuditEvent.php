@@ -2,11 +2,13 @@
 
 namespace App\Models;
 
+use App\Domain\Tenancy\BelongsToOrganizationWhenResolvedScope;
 use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\Crypt;
 
 #[Fillable(['organization_id', 'actor_id', 'action', 'resource_type', 'resource_id', 'changes', 'ip_address', 'occurred_at'])]
@@ -51,5 +53,16 @@ class AuditEvent extends Model
                 'ip_encryption_version' => $value === null ? 0 : 1,
             ],
         );
+    }
+
+    public function organization(): BelongsTo
+    {
+        return $this->belongsTo(Organization::class);
+    }
+
+    public function actor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'actor_id', 'public_id')
+            ->withoutGlobalScope(BelongsToOrganizationWhenResolvedScope::NAME);
     }
 }

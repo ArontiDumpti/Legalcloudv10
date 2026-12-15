@@ -32,7 +32,6 @@
 	.menu-toggle { display: grid; margin-right: 8px; }
 	.topbar { justify-content: flex-start; padding: 0 16px; }
 	.breadcrumbs > span, .breadcrumbs > svg { display: none; }
-	.global-search { max-width: 280px; flex-basis: 140px; }
 	.page-content:has([data-assistant-workspace]) {
 		overflow: auto;
 	}
@@ -66,11 +65,6 @@
 
 @media (max-width: 720px) {
 	.topbar { min-height: 56px; padding: 0 12px; }
-	.global-search { width: 44px; max-width: 44px; flex: 0 0 44px; padding: 0 10px; border-color: transparent; background: transparent; }
-	.global-search:focus-within { position: absolute; left: 64px; right: 16px; z-index: 2; width: auto; max-width: none; flex: 1 1 auto; border-color: #d5dbd3; background: white; }
-	.global-search input { width: 0; padding: 0; }
-	.global-search:focus-within input { width: 100%; }
-	.global-search kbd { display: none; }
 	.page-content { padding: 18px 14px 28px; }
 	.page-content:has([data-assistant-workspace]) { padding-bottom: 14px; }
 	.page-heading { align-items: stretch; flex-direction: column; gap: 14px; margin-bottom: 16px; }

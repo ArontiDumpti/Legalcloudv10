@@ -26,4 +26,9 @@ class LegalCasePolicy
     {
         return $user->allows('cases.write') && $case->organization_id === $user->organization_id;
     }
+
+    public function delete(User $user, LegalCase $case): bool
+    {
+        return $this->update($user, $case);
+    }
 }

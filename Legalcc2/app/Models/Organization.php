@@ -133,4 +133,34 @@ class Organization extends Model
         return $this->hasMany(Document::class)
             ->withoutGlobalScope(BelongsToOrganizationScope::NAME);
     }
+
+    public function categories(): HasMany
+    {
+        return $this->hasMany(Category::class)
+            ->withoutGlobalScope(BelongsToOrganizationScope::NAME);
+    }
+
+    public function conversations(): HasMany
+    {
+        return $this->hasMany(Conversation::class)
+            ->withoutGlobalScope(BelongsToOrganizationScope::NAME);
+    }
+
+    public function notifications(): HasMany
+    {
+        return $this->hasMany(UserNotification::class)
+            ->withoutGlobalScope(BelongsToOrganizationScope::NAME);
+    }
+
+    public function auditEvents(): HasMany
+    {
+        return $this->hasMany(AuditEvent::class)
+            ->withoutGlobalScope(BelongsToOrganizationScope::NAME);
+    }
+
+    public function processingJobs(): HasMany
+    {
+        return $this->hasMany(ProcessingJob::class)
+            ->withoutGlobalScope(BelongsToOrganizationScope::NAME);
+    }
 }

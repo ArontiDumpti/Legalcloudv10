@@ -68,4 +68,10 @@ class Citation extends Model
         return $this->belongsTo(AssistantMessage::class, 'assistant_message_id')
             ->withoutGlobalScope(BelongsToOrganizationScope::NAME);
     }
+
+    public function documentVersion(): BelongsTo
+    {
+        return $this->belongsTo(DocumentVersion::class)
+            ->withoutGlobalScope(BelongsToOrganizationScope::NAME);
+    }
 }

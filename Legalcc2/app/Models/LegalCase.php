@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Domain\Tenancy\BelongsToOrganizationScope;
+use App\Domain\Tenancy\BelongsToOrganizationWhenResolvedScope;
 use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -94,5 +95,17 @@ class LegalCase extends Model
         // case_id FK bounds the set; avoid $this->organization_id (breaks eager loads).
         return $this->hasMany(Document::class, 'case_id')
             ->withoutGlobalScope(BelongsToOrganizationScope::NAME);
+    }
+
+    public function participants(): HasMany
+    {
+        return $this->hasMany(CaseParticipant::class, 'case_id')
+            ->withoutGlobalScope(BelongsToOrganizationScope::NAME);
+    }
+
+    public function owner(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'owner_id', 'public_id')
+            ->withoutGlobalScope(BelongsToOrganizationWhenResolvedScope::NAME);
     }
 }

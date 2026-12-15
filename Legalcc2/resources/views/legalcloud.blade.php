@@ -298,7 +298,6 @@
             <button class="icon-button menu-toggle" type="button" aria-label="Abrir menú" data-menu-toggle><i data-icon="menu"></i></button>
             <div class="breadcrumbs"><span class="breadcrumb-kind">Institución</span><span data-org-label>Tu institución</span><i data-icon="chevron-right"></i><strong data-breadcrumb>Resumen</strong></div>
             <div class="topbar-actions">
-                <label class="global-search"><i data-icon="search"></i><input type="search" placeholder="Buscar expedientes o documentos" aria-label="Buscar expedientes o documentos" data-global-search><kbd>/</kbd></label>
                 <button class="icon-button notification-button" type="button" aria-label="Notificaciones" title="Notificaciones" data-notifications><i data-icon="bell"></i><span class="notification-dot"></span></button>
                 <span class="topbar-divider"></span><span class="today-label" data-today>Hoy</span>
             </div>
@@ -318,6 +317,17 @@
         <label>Nombre del expediente<input name="title" placeholder="Ej. Revisión normativa de contratación" required maxlength="200"></label>
         <label>Descripción<textarea name="description" rows="3" placeholder="Contexto o notas iniciales"></textarea></label>
         <div class="form-actions"><button class="button button-quiet" type="button" data-dismiss>Cancelar</button><button class="button button-primary" type="submit">Crear expediente <i data-icon="arrow-right"></i></button></div>
+    </form>
+</dialog>
+<dialog class="modal" id="delete-case-modal">
+    <form method="dialog" class="modal-close-row"><button class="icon-button" aria-label="Cerrar"><i data-icon="close"></i></button></form>
+    <div class="modal-eyebrow">DOBLE CONFIRMACIÓN</div>
+    <h2>Borrar expediente</h2>
+    <p class="modal-description">Vas a borrar <strong data-delete-case-name></strong>. Sus documentos dejarán de verse. Para continuar, escribe esta frase tal cual:</p>
+    <p class="confirm-phrase">Quiero borrar este expediente</p>
+    <form class="form-stack" data-delete-case-form>
+        <label>Confirmación<input name="confirm" type="text" autocomplete="off" spellcheck="false" placeholder="Escribe la frase" data-delete-case-phrase></label>
+        <div class="form-actions"><button class="button button-quiet" type="button" data-dismiss>Cancelar</button><button class="button button-danger" type="submit" data-delete-case-submit disabled>Borrar expediente</button></div>
     </form>
 </dialog>
 <dialog class="modal" id="upload-modal">

@@ -44,4 +44,15 @@ class Conversation extends Model
     {
         return $this->belongsTo(User::class);
     }
+
+    public function organization(): BelongsTo
+    {
+        return $this->belongsTo(Organization::class);
+    }
+
+    public function legalCase(): BelongsTo
+    {
+        return $this->belongsTo(LegalCase::class, 'case_id')
+            ->withoutGlobalScope(BelongsToOrganizationScope::NAME);
+    }
 }

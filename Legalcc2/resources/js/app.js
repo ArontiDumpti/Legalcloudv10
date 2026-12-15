@@ -147,6 +147,7 @@ document.addEventListener('click',async(event)=>{
 	if(!event.target.closest('[data-document-menu-panel]'))closeDocumentMenu();
 	const nav=event.target.closest('[data-nav]');if(nav)return changeView(nav.dataset.nav);
 	const action=event.target.closest('[data-action]')?.dataset.action;
+	if(action==='delete-case'){const button=event.target.closest('[data-action="delete-case"]');if(!can('cases.write'))return toast('Tu rol puede consultar expedientes, no eliminarlos.');if(apiMode==='demo')return toast('En el modo de demostración los expedientes son de ejemplo.');const dialog=document.getElementById('delete-case-modal');dialog.dataset.caseId=button.dataset.caseId;dialog.querySelector('[data-delete-case-name]').textContent=button.dataset.caseTitle||'este expediente';const phrase=dialog.querySelector('[data-delete-case-phrase]');phrase.value='';dialog.querySelector('[data-delete-case-submit]').disabled=true;dialog.showModal();drawIcons(dialog);phrase.focus();return;}
 	if(action==='new-case'||action==='upload'){if(action==='new-case'&&!can('cases.write'))return toast('Tu rol puede consultar expedientes, no crearlos.');if(action==='upload'&&!can('documents.write'))return toast('Tu rol puede consultar documentos, no cargarlos.');if(action==='upload'&&!cases.length)return toast('Crea un expediente antes de cargar un documento.');return openDialog(action==='new-case'?'case-modal':'upload-modal');}
 	if(action==='new-category'||action==='edit-category'){if(!can('categories.manage'))return toast('Tu rol puede consultar categorías, no modificarlas.');const form=document.querySelector('[data-category-form]');form.reset();delete form.dataset.categoryId;if(action==='edit-category'){const category=categories.find((item)=>item.id===event.target.closest('[data-action="edit-category"]').dataset.categoryId);if(!category)return;form.dataset.categoryId=category.id;form.querySelector('[name=name]').value=category.name||'';form.querySelector('[name=description]').value=category.description||'';}return openDialog('category-modal');}
 	if(action==='deactivate-category'){if(!can('categories.manage'))return toast('Tu rol no puede desactivar categorías.');const id=event.target.closest('[data-action="deactivate-category"]').dataset.categoryId;if(!window.confirm('¿Desactivar esta categoría?'))return;try{await request(`${paths.categories}/${id}/desactivar`,{method:'POST'});toast('Categoría desactivada.');await loadApiCollections();}catch{toast('No se pudo desactivar la categoría.');}return;}
@@ -280,7 +281,21 @@ document.addEventListener('change',(event)=>{
 	if(event.target.matches('[data-user-role]')){const select=event.target;if(!can('users.manage')||apiMode==='demo')return toast('En el modo de demostración los roles son de ejemplo.');request(`${paths.user(select.dataset.userRole)}/roles`,{method:'PUT',body:JSON.stringify({roles:[select.value]})}).then(()=>loadApiCollections()).then(()=>toast('Rol actualizado.')).catch(()=>{toast('No se pudo cambiar el rol.');loadApiCollections();});}
 	if(event.target.matches('[data-appearance]')){applyAppearanceMode(event.target.value);toast('Modo de apariencia guardado.');}
 });
+document.addEventListener('input',(event)=>{
+	if(!event.target.matches('[data-delete-case-phrase]'))return;
+	const expected='Quiero borrar este expediente';
+	event.target.form.querySelector('[data-delete-case-submit]').disabled=event.target.value.trim()!==expected;
+});
 document.addEventListener('submit',async(event)=>{
+	if(event.target.matches('[data-delete-case-form]')){
+		event.preventDefault();
+		const dialog=event.target.closest('dialog');
+		const phrase=event.target.querySelector('[data-delete-case-phrase]').value.trim();
+		if(phrase!=='Quiero borrar este expediente')return;
+		const caseId=dialog.dataset.caseId;
+		try{await request(`${paths.cases}/${caseId}`,{method:'DELETE'});dialog.close();toast('Expediente eliminado.');await loadApiCollections();}catch(error){toast(error?.message && !String(error.message).startsWith('API ') ? error.message : 'No se pudo eliminar el expediente.');}
+		return;
+	}
 	if(event.target.matches('[data-join-form]')){
 		event.preventDefault();
 		const email=String(new FormData(event.target).get('email')||'').trim();
@@ -380,8 +395,7 @@ document.addEventListener('input',(event)=>{
 		});
 	}
 });
-document.querySelector('[data-global-search]').addEventListener('keydown',async(event)=>{if(event.key!=='Enter')return;const query=event.currentTarget.value;changeView('search');state.query=query;if(apiMode!=='demo'&&query.trim()){try{const response=await request(paths.searchApi,{method:'POST',body:JSON.stringify({query,mode:'hybrid'})});state.searchHits=(response.data||[]).map((hit)=>({...hit.document,type:'PDF',caseName:cases.find((item)=>item.id===hit.document?.caseId)?.title,excerpt:hit.excerpt,page:hit.page,score:hit.score,match:hit.match,highlights:hit.highlights||[]}));}catch{state.searchHits=[];toast('No se pudo completar la búsqueda.');}}render();});
-document.addEventListener('keydown',(event)=>{if(event.key==='/'&&!['INPUT','TEXTAREA'].includes(document.activeElement.tagName)){event.preventDefault();document.querySelector('[data-global-search]').focus();}if(event.key==='Escape'){document.querySelector('[data-notification-popover]').hidden=true;closeDocumentMenu();}});
+document.addEventListener('keydown',(event)=>{if(event.key==='Escape'){document.querySelector('[data-notification-popover]').hidden=true;closeDocumentMenu();}});
 window.addEventListener('scroll',closeDocumentMenu,true);
 window.addEventListener('resize',closeDocumentMenu);
 function applyInitialView() {

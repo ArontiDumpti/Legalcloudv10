@@ -73,4 +73,15 @@ class Document extends Model
             ->withoutGlobalScope(BelongsToOrganizationScope::NAME)
             ->orderByDesc('version_number');
     }
+
+    public function organization(): BelongsTo
+    {
+        return $this->belongsTo(Organization::class);
+    }
+
+    public function processingJobs(): HasMany
+    {
+        return $this->hasMany(ProcessingJob::class)
+            ->withoutGlobalScope(BelongsToOrganizationScope::NAME);
+    }
 }

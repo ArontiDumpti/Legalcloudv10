@@ -63,6 +63,8 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         Route::post('/expedientes', [CaseController::class, 'store'])->middleware('permission:cases.write')->name('expedientes.store');
         Route::get('/expedientes/{caseId}', [CaseController::class, 'show'])->middleware('permission:cases.read')->name('expedientes.show');
         Route::patch('/expedientes/{caseId}', [CaseController::class, 'update'])->middleware('permission:cases.write')->name('expedientes.update');
+        Route::delete('/expedientes/{caseId}', [CaseController::class, 'destroy'])->middleware('permission:cases.write')->name('expedientes.destroy');
+        Route::delete('/cases/{caseId}', [CaseController::class, 'destroy'])->middleware('permission:cases.write')->name('cases.destroy');
         Route::get('/expedientes/{caseId}/documentos', [CaseController::class, 'documents'])->middleware('permission:documents.read')->name('expedientes.documentos');
         Route::post('/expedientes/{caseId}/documentos', [DocumentController::class, 'beginUpload'])->middleware('permission:documents.write')->name('expedientes.documentos.iniciar');
         Route::post('/expedientes/{caseId}/documentos/archivo', [DocumentController::class, 'storeInCase'])->middleware('permission:documents.write')->name('expedientes.documentos.archivo');

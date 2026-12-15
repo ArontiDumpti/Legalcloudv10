@@ -1,0 +1,161 @@
+API REST de LegalCloud
+=======================
+
+La API está en /api/v1, hecha en PHP con Laravel.
+El código vive en la carpeta Legalcc2.
+
+Salvo el alta y el login, las rutas piden:
+Authorization: Bearer <token>
+
+
+CAPAS
+-----
+
+Migraciones
+  Legalcc2/database/migrations
+
+Modelos y relaciones Eloquent
+  Legalcc2/app/Models
+
+Servicios
+  Legalcc2/app/Services
+    UserService.php
+    CaseService.php
+    CategoryService.php
+    OrganizationService.php
+
+Controladores
+  Legalcc2/app/Http/Controllers/Api/V1
+
+Validación (Form Requests)
+  Legalcc2/app/Http/Requests/Api/V1
+
+Rutas
+  Legalcc2/routes/api.php
+
+
+RELACIONES ELOQUENT
+-------------------
+
+Organización
+  Tiene usuarios, expedientes, documentos, categorías, conversaciones,
+  notificaciones, auditoría y trabajos de procesamiento.
+
+Expediente (LegalCase)
+  Pertenece a una organización y a una categoría.
+  Tiene dueño, documentos y participantes.
+
+Documento
+  Pertenece a un expediente, una categoría y una organización.
+  Tiene versiones y trabajos de procesamiento.
+
+Versión de documento
+  Tiene fragmentos y el usuario que la subió.
+
+Mensaje del asistente
+  Tiene citas.
+
+Cita
+  Apunta al documento y a la versión.
+
+Usuario
+  Pertenece a una organización.
+  Tiene tokens, conversaciones, notificaciones, expedientes propios,
+  búsquedas guardadas y participaciones en expedientes.
+
+
+RUTAS PRINCIPALES
+-----------------
+
+Autenticación
+  POST /api/v1/auth/registrar
+  POST /api/v1/auth/login
+  POST /api/v1/auth/logout
+
+Usuarios
+  GET    /api/v1/users
+  POST   /api/v1/users
+  GET    /api/v1/users/{userId}
+  PATCH  /api/v1/users/{userId}
+  DELETE /api/v1/users/{userId}
+
+Organización del usuario autenticado
+  GET   /api/v1/organizacion
+  PATCH /api/v1/organizacion
+
+Expedientes
+  GET   /api/v1/cases
+  POST  /api/v1/cases
+  GET   /api/v1/cases/{caseId}
+  PATCH /api/v1/cases/{caseId}
+
+Categorías
+  GET  /api/v1/categories
+  POST /api/v1/categories
+
+Documentos
+  GET    /api/v1/documents
+  POST   /api/v1/documents
+  GET    /api/v1/documents/{documentId}
+  PATCH  /api/v1/documents/{documentId}
+  DELETE /api/v1/documents/{documentId}
+
+
+LAS MISMAS OPERACIONES EN ESPAÑOL
+---------------------------------
+
+Usuarios
+  /api/v1/usuarios
+  /api/v1/usuarios/{userId}
+  POST /api/v1/usuarios/{userId}/suspender
+  POST /api/v1/usuarios/{userId}/reactivar
+  PUT  /api/v1/usuarios/{userId}/roles
+
+Expedientes
+  /api/v1/expedientes
+  /api/v1/expedientes/{caseId}
+  GET    /api/v1/expedientes/{caseId}/documentos
+  POST   /api/v1/expedientes/{caseId}/documentos
+  GET    /api/v1/expedientes/{caseId}/participantes
+  POST   /api/v1/expedientes/{caseId}/participantes
+  DELETE /api/v1/expedientes/{caseId}/participantes/{userId}
+  POST   /api/v1/expedientes/{caseId}/transiciones
+  GET    /api/v1/expedientes/{caseId}/trazabilidad
+
+Categorías
+  /api/v1/categorias
+  GET   /api/v1/categorias/{categoryId}
+  PATCH /api/v1/categorias/{categoryId}
+  POST  /api/v1/categorias/{categoryId}/desactivar
+
+Documentos
+  /api/v1/documentos
+  /api/v1/documentos/{documentId}
+  POST /api/v1/documentos/{documentId}/archivar
+  GET  /api/v1/documentos/{documentId}/versiones
+  POST /api/v1/documentos/{documentId}/versiones
+
+
+FORM REQUESTS DE VALIDACIÓN
+---------------------------
+
+Ya existían
+  LoginRequest
+  StoreUserRequest
+  UpdateUserRequest
+  StoreCaseRequest
+  UpdateCaseRequest
+  StoreCategoryRequest
+  UploadDocumentRequest
+  UpdateDocumentRequest
+  UploadDocumentVersionRequest
+  SearchRequest
+  CreateConversationRequest
+  AskAssistantRequest
+
+Añadidos para las rutas que validaban dentro del controlador
+  UpdateCategoryRequest
+  UpdateOrganizationRequest
+  StoreCaseParticipantRequest
+  TransitionCaseRequest
+  SyncUserRolesRequest

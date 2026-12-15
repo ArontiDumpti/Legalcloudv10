@@ -50,4 +50,9 @@ class UserNotification extends Model
     {
         return $this->belongsTo(User::class, 'user_id', 'public_id');
     }
+
+    public function organization(): BelongsTo
+    {
+        return $this->belongsTo(Organization::class);
+    }
 }

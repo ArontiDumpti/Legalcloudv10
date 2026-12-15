@@ -37,4 +37,9 @@ class CaseParticipant extends Model
     {
         return $this->belongsTo(User::class, 'user_id', 'public_id');
     }
+
+    public function assigner(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'assigned_by', 'public_id');
+    }
 }

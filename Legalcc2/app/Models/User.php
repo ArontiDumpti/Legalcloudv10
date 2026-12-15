@@ -4,6 +4,7 @@ namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use App\Domain\Identity\RoleCatalog;
+use App\Domain\Tenancy\BelongsToOrganizationScope;
 use App\Models\Concerns\SoftBelongsToTenant;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -114,6 +115,30 @@ class User extends Authenticatable
     public function conversations(): HasMany
     {
         return $this->hasMany(Conversation::class);
+    }
+
+    public function notifications(): HasMany
+    {
+        return $this->hasMany(UserNotification::class, 'user_id', 'public_id')
+            ->withoutGlobalScope(BelongsToOrganizationScope::NAME);
+    }
+
+    public function ownedCases(): HasMany
+    {
+        return $this->hasMany(LegalCase::class, 'owner_id', 'public_id')
+            ->withoutGlobalScope(BelongsToOrganizationScope::NAME);
+    }
+
+    public function savedSearches(): HasMany
+    {
+        return $this->hasMany(SavedSearch::class)
+            ->withoutGlobalScope(BelongsToOrganizationScope::NAME);
+    }
+
+    public function caseParticipations(): HasMany
+    {
+        return $this->hasMany(CaseParticipant::class, 'user_id', 'public_id')
+            ->withoutGlobalScope(BelongsToOrganizationScope::NAME);
     }
 
     public function allows(string $permission): bool

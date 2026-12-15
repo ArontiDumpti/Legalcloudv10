@@ -4,6 +4,10 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Domain\Audit\AuditLogger;
 use App\Domain\Identity\ApiTokenService;
+use App\Domain\Identity\IamClient;
+use App\Domain\Identity\IamRejected;
+use App\Domain\Identity\IamUnavailable;
+use App\Domain\Identity\IdentityProjector;
 use App\Domain\Identity\RoleCatalog;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\LoginRequest;
@@ -20,6 +24,10 @@ class AuthController extends Controller
 {
     public function login(LoginRequest $request, ApiTokenService $tokens, AuditLogger $audit, RoleCatalog $roles): JsonResponse
     {
+        if (app(IamClient::class)->enabled()) {
+            return $this->loginThroughIam($request);
+        }
+
         $user = User::queryWithoutTenant()->where('email_hash', User::emailLookupHash($request->validated('email')))->first();
 
         if (! $user
@@ -50,12 +58,17 @@ class AuthController extends Controller
 
     public function register(Request $request, AuditLogger $audit): JsonResponse
     {
+        if (app(IamClient::class)->enabled()) {
+            return $this->registerThroughIam($request);
+        }
+
         $data = $request->validate([
             'organization' => ['required', 'string', 'min:2', 'max:180'],
             'name' => ['required', 'string', 'min:2', 'max:160'],
             'email' => ['required', 'email', 'max:255'],
             'password' => ['required', 'string', 'min:12', 'max:255'],
-            // Public signup always creates a new organization; never join an existing tenant.
+            // Public signup always creates a new Free organization. Plan cannot be chosen here.
+            'plan' => ['prohibited'],
             'organization_id' => ['prohibited'],
             'organizationId' => ['prohibited'],
             'slug' => ['prohibited'],
@@ -99,6 +112,14 @@ class AuthController extends Controller
 
     public function logout(Request $request, ApiTokenService $tokens, AuditLogger $audit): JsonResponse
     {
+        if (app(IamClient::class)->enabled() && is_string($request->bearerToken())) {
+            try {
+                app(IamClient::class)->logout($request->bearerToken());
+            } catch (IamRejected|IamUnavailable) {
+                // Un token emitido todavía por la aplicación se revoca abajo.
+            }
+        }
+
         $user = $request->user();
         $accessToken = $request->attributes->get('api_access_token');
 
@@ -109,5 +130,58 @@ class AuthController extends Controller
         $audit->record($request, $user, 'auth.logout', 'user', $user->public_id);
 
         return response()->json(null, 204);
+    }
+
+    private function loginThroughIam(LoginRequest $request): JsonResponse
+    {
+        try {
+            $session = app(IamClient::class)->login($request->only(['email', 'password']));
+        } catch (IamRejected $exception) {
+            return response()->json(['code' => $exception->errorCode, 'message' => $exception->getMessage()], $exception->status);
+        } catch (IamUnavailable) {
+            return response()->json(['code' => 'identity_unavailable', 'message' => 'El servicio de identidad no responde.'], 503);
+        }
+
+        $user = app(IdentityProjector::class)->fromSession($session);
+
+        return response()->json([
+            'accessToken' => $session['accessToken'] ?? null,
+            'tokenType' => 'Bearer',
+            'expiresAt' => $session['expiresAt'] ?? null,
+            'home' => $session['home'] ?? '/dashboard',
+            'user' => (new UserResource($user))->resolve(),
+            'organization' => [
+                'id' => $user->organization->id,
+                'name' => $user->organization->name,
+                'plan' => $user->organization->planKey(),
+                'icon' => $user->organization->iconKey(),
+            ],
+        ]);
+    }
+
+    private function registerThroughIam(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'organization' => ['required', 'string', 'min:2', 'max:180'],
+            'name' => ['required', 'string', 'min:2', 'max:160'],
+            'email' => ['required', 'email', 'max:255'],
+            'password' => ['required', 'string', 'min:12', 'max:255'],
+            'plan' => ['prohibited'],
+            'organization_id' => ['prohibited'],
+            'organizationId' => ['prohibited'],
+            'slug' => ['prohibited'],
+        ]);
+
+        try {
+            $session = app(IamClient::class)->register($data);
+        } catch (IamRejected $exception) {
+            return response()->json(['code' => $exception->errorCode, 'message' => $exception->getMessage()], $exception->status);
+        } catch (IamUnavailable) {
+            return response()->json(['code' => 'identity_unavailable', 'message' => 'El servicio de identidad no responde.'], 503);
+        }
+
+        $user = app(IdentityProjector::class)->fromSession($session);
+
+        return (new UserResource($user))->response()->setStatusCode(201);
     }
 }

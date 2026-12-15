@@ -1,5 +1,6 @@
 export const paths = {
     login: '/auth/iniciar-sesion',
+    register: '/auth/registrar',
     logout: '/auth/cerrar-sesion',
     users: '/usuarios',
     user: (id) => `/usuarios/${id}`,

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Platform;
 
+use App\Domain\Identity\IamClient;
 use App\Models\Organization;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -62,6 +63,8 @@ final class TenantProvisioner
                 'status' => 'active',
             ]);
 
+            $this->mirror($organization, $admin);
+
             return compact('organization', 'admin');
         });
     }
@@ -90,7 +93,7 @@ final class TenantProvisioner
             throw new InvalidArgumentException('Ya existe una cuenta con ese correo.');
         }
 
-        return User::queryWithoutTenant()->create([
+        $admin = User::queryWithoutTenant()->create([
             'organization_id' => $organization->id,
             'name' => $name,
             'email' => $email,
@@ -98,5 +101,33 @@ final class TenantProvisioner
             'role' => 'administrator',
             'status' => 'active',
         ]);
+        $this->mirror($organization, $admin);
+
+        return $admin;
+    }
+
+    private function mirror(Organization $organization, User $user): void
+    {
+        $iam = app(IamClient::class);
+        if (! $iam->enabled()) {
+            return;
+        }
+
+        $iam->importIdentity([
+            'id' => $organization->id,
+            'name' => $organization->name,
+            'slug' => $organization->slug,
+            'plan' => $organization->planKey(),
+            'status' => $organization->status,
+            'icon' => $organization->iconKey(),
+            'rolePermissions' => $organization->role_permissions,
+        ], [[
+            'id' => $user->public_id,
+            'name' => $user->name,
+            'email' => $user->email,
+            'passwordHash' => (string) $user->password,
+            'role' => $user->role,
+            'status' => $user->status,
+        ]]);
     }
 }

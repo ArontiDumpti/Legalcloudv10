@@ -9,6 +9,13 @@ import {
     allowedViews, apiBase, apiMode, can, cases, categories, clearSession, content, documents, readSession, state, users, viewNames, writeSession,
 } from './store';
 
+function showAuthForm(which) {
+	const login = document.querySelector('[data-login-form]');
+	const register = document.querySelector('[data-register-form]');
+	if (login) login.hidden = which === 'register';
+	if (register) register.hidden = which !== 'register';
+	showGate('login');
+}
 function goHome() {
 	const home = state.user?.home || '/dashboard';
 	const view = viewFromPath(home) || 'dashboard';
@@ -145,7 +152,8 @@ document.addEventListener('click',async(event)=>{
 	if(action==='deactivate-category'){if(!can('categories.manage'))return toast('Tu rol no puede desactivar categorías.');const id=event.target.closest('[data-action="deactivate-category"]').dataset.categoryId;if(!window.confirm('¿Desactivar esta categoría?'))return;try{await request(`${paths.categories}/${id}/desactivar`,{method:'POST'});toast('Categoría desactivada.');await loadApiCollections();}catch{toast('No se pudo desactivar la categoría.');}return;}
 	if(action==='invite-user'){if(apiMode==='demo')return toast('En el modo de demostración los usuarios son de ejemplo.');if(!can('users.manage'))return toast('Solo un administrador puede crear usuarios.');return openDialog('user-modal');}
 	if(action==='delete-user'||action==='reactivate-user'){const button=event.target.closest(`[data-action="${action}"]`);if(apiMode==='demo'||!button?.dataset.userId)return toast('En el modo de demostración los usuarios son de ejemplo.');if(!can('users.manage'))return toast('Solo un administrador puede cambiar el acceso de los usuarios.');const name=button.dataset.userName||'este usuario';const suspending=action==='delete-user';if(!window.confirm(suspending?`¿Suspender a ${name}? Perderá el acceso hasta que un administrador lo reactive.`:`¿Reactivar a ${name}?`))return;try{await request(`${paths.user(button.dataset.userId)}/${suspending?'suspender':'reactivar'}`,{method:'POST'});toast(suspending?'Usuario suspendido.':'Usuario reactivado.');await loadApiCollections();}catch{toast('No se pudo actualizar el usuario.');}return;}
-	if(event.target.closest('[data-open-login]')){showGate('login');return;}
+	if(event.target.closest('[data-open-login]')){showAuthForm('login');return;}
+	if(event.target.closest('[data-open-register]')){showAuthForm('register');return;}
 	if(event.target.closest('[data-back-landing]')){showLanding();return;}
 	if(event.target.closest('[data-logout]')){if(apiMode==='demo')return;try{await request(paths.logout,{method:'POST'});}catch{}clearSession();cases.length=0;documents.length=0;users.length=0;state.chat=[];state.conversationId=null;state.assistantCaseId='';state.assistantDocumentId='';state.assistantCaseQuery='';state.assistantDocumentQuery='';showLanding();return;}
 	if(event.target.closest('[data-dismiss]'))event.target.closest('dialog').close();
@@ -273,6 +281,29 @@ document.addEventListener('change',(event)=>{
 	if(event.target.matches('[data-appearance]')){applyAppearanceMode(event.target.value);toast('Modo de apariencia guardado.');}
 });
 document.addEventListener('submit',async(event)=>{
+	if(event.target.matches('[data-join-form]')){
+		event.preventDefault();
+		const email=String(new FormData(event.target).get('email')||'').trim();
+		const field=document.querySelector('[data-register-form] input[name="email"]');
+		if(field)field.value=email;
+		showAuthForm('register');
+		return;
+	}
+	if(event.target.matches('[data-register-form]')){
+		event.preventDefault();const form=event.target,error=form.querySelector('[data-register-error]'),payload=Object.fromEntries(new FormData(form));error.hidden=true;
+		if(payload.password!==payload.password_confirmation){error.textContent='Las contraseñas no coinciden.';error.hidden=false;return;}
+		delete payload.password_confirmation;
+		delete payload.plan;
+		try{
+			const created=await fetch(`${apiBase}${paths.register}`,{method:'POST',headers:{Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify(payload)});
+			const createdBody=await created.json().catch(()=>({}));
+			if(!created.ok)throw new Error(createdBody.message||'No se pudo crear la cuenta.');
+			const response=await fetch(`${apiBase}${paths.login}`,{method:'POST',headers:{Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify({email:payload.email,password:payload.password})});
+			if(!response.ok)throw new Error('La cuenta se creó, pero no se pudo iniciar sesión.');
+			const session=await response.json();const user={...session.user,home:session.home||'/dashboard'};writeSession({accessToken:session.accessToken,user,organization:session.organization});state.user=user;state.organization=session.organization;showGate('app');goHome();paintChrome();render();await loadApiCollections();
+		}catch(registerError){error.textContent=registerError.message||'No se pudo crear la cuenta.';error.hidden=false;}
+		return;
+	}
 	if(event.target.matches('[data-login-form]')){
 		event.preventDefault();const form=event.target,error=form.querySelector('[data-login-error]'),payload=Object.fromEntries(new FormData(form));error.hidden=true;
 		try{const response=await fetch(`${apiBase}${paths.login}`,{method:'POST',headers:{Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify(payload)});if(!response.ok)throw new Error('invalid');const session=await response.json();const user={...session.user,home:session.home||'/dashboard'};writeSession({accessToken:session.accessToken,user,organization:session.organization});state.user=user;state.organization=session.organization;showGate('app');goHome();paintChrome();render();await loadApiCollections();}catch{error.textContent='Correo o contraseña incorrectos.';error.hidden=false;}

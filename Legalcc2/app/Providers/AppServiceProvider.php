@@ -12,6 +12,8 @@ use App\Domain\AI\Providers\OpenAiLlmProvider;
 use App\Domain\AI\Providers\UnavailableEmbeddingProvider;
 use App\Domain\AI\Providers\UnavailableOcrProvider;
 use App\Domain\Tenancy\TenantContext;
+use App\Domain\Identity\IamClient;
+use App\Domain\Identity\IdentityProjector;
 use App\Models\PersonalAccessToken;
 use App\Models\User;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -71,6 +73,13 @@ class AppServiceProvider extends ServiceProvider
 
             if (! $plainTextToken) {
                 return null;
+            }
+
+            if (app(IamClient::class)->enabled()) {
+                $session = app(IamClient::class)->introspect($plainTextToken);
+                if (is_array($session) && isset($session['user'], $session['organization'])) {
+                    return app(IdentityProjector::class)->fromSession($session);
+                }
             }
 
             // Persist only a digest; the bearer token is revealed once at creation.

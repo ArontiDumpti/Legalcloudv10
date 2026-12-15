@@ -31,6 +31,7 @@
             <a href="#planes">Planes</a>
         </nav>
         <div class="landing-nav-actions">
+            <button class="landing-signup" type="button" data-open-register>Comenzar gratis</button>
             <button class="landing-login" type="button" data-open-login><i data-icon="user"></i>Iniciar sesión</button>
         </div>
     </header>
@@ -208,6 +209,13 @@
             </div>
         </div>
     </section>
+    <section class="landing-join" aria-labelledby="join-title">
+        <h2 id="join-title">Únete a los equipos que están ordenando su trabajo con LegalCloud</h2>
+        <form class="landing-join-form" data-join-form>
+            <input name="email" type="email" inputmode="email" autocomplete="email" placeholder="Correo electrónico" aria-label="Correo electrónico" required>
+            <button type="submit">Iniciar prueba gratis</button>
+        </form>
+    </section>
     <footer class="landing-footer" id="contacto">
         <a class="brand landing-brand" href="#inicio" aria-label="LegalCloud AI, inicio"><span class="brand-mark">lc<span>.</span></span><span class="brand-name">legalcloud<span>AI</span></span></a>
         <p>Innovación y tecnología al servicio de la justicia</p>
@@ -224,6 +232,22 @@
         <label>Contraseña<input name="password" type="password" autocomplete="current-password" required minlength="12"></label>
         <p class="auth-error" data-login-error hidden></p>
         <button class="button button-primary" type="submit">Iniciar sesión</button>
+        <button class="button button-quiet" type="button" data-open-register>Crear una cuenta gratis</button>
+        <button class="button button-quiet" type="button" data-back-landing>Volver a la portada</button>
+    </form>
+    <form class="auth-card" data-register-form hidden>
+        <span class="brand-mark">lc<span>.</span></span>
+        <p class="eyebrow">CUENTA FREE</p>
+        <h1>Crea tu espacio</h1>
+        <p>Disfruta de la versión base. Los beneficios andan en Pro.</p>
+        <label>Nombre del espacio<input name="organization" type="text" autocomplete="organization" required minlength="2" maxlength="180"></label>
+        <label>Tu nombre<input name="name" type="text" autocomplete="name" required minlength="2" maxlength="160"></label>
+        <label>Correo<input name="email" type="email" autocomplete="email" required></label>
+        <label>Contraseña<input name="password" type="password" autocomplete="new-password" required minlength="12"></label>
+        <label>Confirmar contraseña<input name="password_confirmation" type="password" autocomplete="new-password" required minlength="12"></label>
+        <p class="auth-error" data-register-error hidden></p>
+        <button class="button button-primary" type="submit">Crear cuenta Free</button>
+        <button class="button button-quiet" type="button" data-open-login>Ya tengo cuenta</button>
         <button class="button button-quiet" type="button" data-back-landing>Volver a la portada</button>
     </form>
 </div>

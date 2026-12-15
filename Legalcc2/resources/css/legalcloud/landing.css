@@ -57,7 +57,8 @@ html.is-landing body { overflow: visible; }
 .landing-nav.is-compact .landing-brand .brand-name { font-size: 15px; }
 .landing-nav.is-compact .landing-brand .brand-name span { font-size: 12px; }
 .landing-nav.is-compact .landing-menu a { padding: 6px 12px; font-size: 13px; }
-.landing-nav.is-compact .landing-login { min-height: 34px; font-size: 13px; }
+.landing-nav.is-compact .landing-login,
+.landing-nav.is-compact .landing-signup { min-height: 34px; font-size: 13px; }
 
 .landing-nav > .landing-brand,
 .landing-footer .landing-brand {
@@ -119,6 +120,7 @@ html.is-landing body { overflow: visible; }
 .landing-nav-actions {
 	display: flex;
 	align-items: center;
+	gap: 10px;
 	padding-right: 22px;
 }
 
@@ -149,6 +151,24 @@ html.is-landing body { overflow: visible; }
 .landing-login:hover { background: #f7faf4; }
 
 .landing-login svg { width: 18px; height: 18px; }
+
+.landing-signup {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 42px;
+	padding: 0 18px;
+	border: 0;
+	border-radius: 999px;
+	color: #f7faf6;
+	background: #1c2b24;
+	font-size: 14px;
+	font-weight: 650;
+	letter-spacing: .01em;
+	cursor: pointer;
+}
+
+.landing-signup:hover { background: #24352c; }
 
 .landing-hero {
 	position: relative;
@@ -723,6 +743,70 @@ html.is-landing body { overflow: visible; }
 .story-cite { display: inline-flex; align-items: center; gap: 6px; margin: 0; color: #2f5a40; font-size: 12.5px; font-weight: 700; }
 .story-cite svg { width: 14px; height: 14px; }
 
+.landing-join {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 28px;
+	padding: 76px 28px 84px;
+	background: #f3f4f2;
+	text-align: center;
+}
+
+.landing-join h2 {
+	max-width: 16em;
+	margin: 0;
+	color: #1a1a1a;
+	font-family: "Instrument Sans", "Segoe UI", sans-serif;
+	font-size: clamp(32px, 4.2vw, 48px);
+	font-weight: 500;
+	letter-spacing: -.03em;
+	line-height: 1.15;
+}
+
+.landing-join-form {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	width: min(540px, 100%);
+}
+
+.landing-join-form input {
+	flex: 1;
+	min-width: 0;
+	min-height: 48px;
+	padding: 0 18px;
+	border: 0;
+	border-radius: 999px;
+	background: #fff;
+	box-shadow: 0 0 0 1px #e4e4e2;
+	color: #1c2b24;
+	font: inherit;
+	font-size: 15px;
+	font-weight: 500;
+}
+
+.landing-join-form input:focus {
+	outline: 2px solid #1c2b24;
+	outline-offset: 2px;
+}
+
+.landing-join-form button {
+	flex: none;
+	min-height: 48px;
+	padding: 0 18px;
+	border: 0;
+	border-radius: 999px;
+	background: #1c1c1c;
+	color: #fff;
+	font: inherit;
+	font-size: 15px;
+	font-weight: 650;
+	cursor: pointer;
+}
+
+.landing-join-form button:hover { background: #000; }
+
 .landing-footer {
 	display: flex;
 	align-items: center;
@@ -819,7 +903,8 @@ html.is-landing body { overflow: visible; }
 	}
 
 	.landing-nav > .landing-brand { grid-area: brand; }
-	.landing-nav-actions { grid-area: actions; padding-right: 12px; }
+	.landing-nav-actions { grid-area: actions; gap: 8px; padding-right: 12px; }
+	.landing-signup, .landing-login { min-height: 36px; padding-inline: 12px; font-size: 13px; }
 	.landing-menu {
 		grid-area: menu;
 		justify-content: flex-start;
@@ -829,6 +914,10 @@ html.is-landing body { overflow: visible; }
 	}
 
 	.landing-hero h1 { font-size: 52px; }
+	.landing-join { padding: 56px 18px 64px; }
+	.landing-join-form { flex-direction: column; }
+	.landing-join-form input,
+	.landing-join-form button { width: 100%; }
 	.landing-gate { --landing-inset-left: 18px; --landing-inset-right: 18px; }
 	.landing-hero { padding-left: 18px; padding-right: 18px; }
 	.feature-grid { grid-template-columns: 1fr; }

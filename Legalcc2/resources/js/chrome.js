@@ -24,7 +24,7 @@ export function showGate(mode) {
 	if (shell) shell.hidden = !isApp;
 	document.documentElement.classList.toggle('is-landing', isLanding);
 	if (isLogin) {
-		const email = gate?.querySelector('input[name="email"]');
+		const email = gate?.querySelector('form:not([hidden]) input[name="email"]');
 		window.setTimeout(() => email?.focus(), 0);
 	}
 }

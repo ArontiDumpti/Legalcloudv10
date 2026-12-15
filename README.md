@@ -184,3 +184,36 @@ También pide la contraseña en silencio y exige 12 caracteres. Esa cuenta entra
 **La búsqueda o el OCR no aparecen después de entrar.** El espacio está en Free. Entra como superadmin, abre el tenant y cámbialo a Pro. Quien ya tenía la sesión abierta debe volver a iniciar sesión.
 
 Más detalle de API, cifrado y búsqueda está en `Legalcc2/docs/`.
+
+## Servicio de identidad
+
+La aplicación de arriba sigue siendo la que abre el navegador. El primer servicio separado vive en `services/iam` y guarda organizaciones, usuarios, roles y tokens en su propia base. Mientras `IAM_BASE_URL` no esté en el `.env` de `Legalcc2`, el inicio de sesión no cambia.
+
+Para dejarlo escuchando en http://127.0.0.1:8010, desde la raíz del repositorio:
+
+```powershell
+cd services\iam
+copy .env.example .env
+php -r "echo 'IAM_APP_KEY=base64:'.base64_encode(random_bytes(32)).PHP_EOL;"
+php -S 127.0.0.1:8010 -t public public/index.php
+```
+
+Sustituye `IAM_APP_KEY` del `.env` por la línea que imprimió el comando. Inventa también un `IAM_SERVICE_TOKEN` largo y copia ese mismo valor en `Legalcc2\.env`.
+
+Crea la base `legalcloud_iam` solo si cambias `IAM_DB_DRIVER` a `mysql`. Con el valor de ejemplo, el servicio usa un archivo SQLite en `services\iam\storage`.
+
+Cuando el servicio ya responde en `/v1/salud`, copia los espacios que ya existen y recién entonces enciende el reenvío:
+
+```powershell
+cd Legalcc2
+php artisan legalcloud:iam-import
+```
+
+En `Legalcc2\.env`:
+
+```text
+IAM_BASE_URL=http://127.0.0.1:8010
+IAM_SERVICE_TOKEN=el-mismo-token-del-servicio
+```
+
+A partir de ahí, crear cuenta, entrar y cerrar sesión pasan por el servicio. La cuenta creada en la portada sigue siendo Free. Expedientes, documentos y el panel de superadmin siguen en la aplicación.

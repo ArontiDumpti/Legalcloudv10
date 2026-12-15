@@ -18,6 +18,14 @@ Cada usuario pertenece a una organización (sin multi-membership). El tenant se 
 
 La carga crea una versión inmutable con checksum y extrae el texto de PDF y DOCX. MySQL conserva texto y permisos; los embeddings siguen en PostgreSQL/pgvector cuando el proveedor está activo. Sin clave de OpenAI, el asistente responde citando los fragmentos recuperados. El detalle del esquema RAG está en [rag.md](rag.md).
 
+## Servicios
+
+El primer servicio separado es **Identidad e inquilinos** (`services/iam`). Tiene su propia base y es la fuente de verdad de organizaciones, usuarios, roles, planes y tokens. El navegador sigue hablando solo con la aplicación Laravel. Esa aplicación reenvía el alta pública, el inicio y el cierre de sesión cuando `IAM_BASE_URL` está definido, y copia el inquilino en su base para que expedientes y documentos conserven la clave foránea.
+
+`GET /v1/sesion` es la puerta para los servicios que vengan después: devuelve el usuario, su organización y los permisos ya recortados por el plan. El inquilino sale del token. Un cliente no puede elegir `plan`, `organization_id` ni unirse a un espacio existente. La alta pública crea siempre un espacio Free. El alta con plan Pro o Enterprise queda en `POST /v1/interno/inquilinos`, protegida con `X-Legalcloud-Service-Token`.
+
+Con `IAM_BASE_URL` vacío, la aplicación sigue autenticando en su propia base. Expedientes, documentos, búsqueda y el panel de superadmin todavía no son servicios.
+
 ## Deploy
 
-`deploy/docker`, `deploy/terraform` y `deploy/kubernetes` quedan reservados para una decisión futura. Las instrucciones y pendientes están centralizados en [backend.md](backend.md).
+`services/iam` se arranca con el servidor embebido de PHP o con su `docker-compose.yml`. `deploy/docker`, `deploy/terraform` y `deploy/kubernetes` siguen reservados para el despliegue de toda la plataforma. Las instrucciones locales están en el README de la raíz.

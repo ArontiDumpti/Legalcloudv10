@@ -1,0 +1,12 @@
+services:
+  iam:
+    build: .
+    ports:
+      - "8010:8010"
+    env_file:
+      - .env
+    volumes:
+      - iam-data:/app/storage
+
+volumes:
+  iam-data:

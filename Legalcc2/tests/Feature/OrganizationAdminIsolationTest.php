@@ -220,6 +220,15 @@ class OrganizationAdminIsolationTest extends TestCase
         $this->assertNotSame($this->orgA->id, $user->organization_id);
         $this->assertNotSame($this->orgB->id, $user->organization_id);
         $this->assertSame('administrator', $user->role);
+        $this->assertSame('free', $user->organization->plan);
+
+        $this->postJson('/api/v1/auth/registrar', [
+            'organization' => 'Bufete Pro',
+            'name' => 'Ana Admin',
+            'email' => 'ana-pro-'.fake()->unique()->numerify('###').'@example.test',
+            'password' => 'correct-horse-battery',
+            'plan' => 'pro',
+        ])->assertStatus(422);
     }
 
     public function test_spoofed_organization_headers_do_not_switch_admin_tenant(): void

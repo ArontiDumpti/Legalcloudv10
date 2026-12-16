@@ -9,7 +9,6 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('superadmin')->name('superadmin.')->group(function (): void {
     Route::get('/login', [SuperAdminAuthController::class, 'showLogin'])->name('login');
-    Route::post('/login', [SuperAdminAuthController::class, 'login'])->middleware('throttle:10,1')->name('login.submit');
 
     Route::middleware(['auth:superadmin', 'superadmin'])->group(function (): void {
         Route::post('/logout', [SuperAdminAuthController::class, 'logout'])->name('logout');

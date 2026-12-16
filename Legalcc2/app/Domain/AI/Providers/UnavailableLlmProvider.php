@@ -7,7 +7,7 @@ use App\Domain\AI\ProviderNotConfigured;
 
 class UnavailableLlmProvider implements LlmProvider
 {
-    public function answer(string $question, array $sources, string $mode = 'answer', bool $allowExternalLegal = false): string
+    public function answer(string $question, array $sources, string $mode = 'answer', bool $allowExternalLegal = false, array $history = []): string
     {
         throw new ProviderNotConfigured('No LLM provider has been configured.');
     }

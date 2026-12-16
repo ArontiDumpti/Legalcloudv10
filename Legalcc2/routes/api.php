@@ -21,8 +21,14 @@ Route::get('/v1/openapi.yaml', function () {
 })->name('api.v1.openapi');
 
 Route::prefix('v1')->name('api.v1.')->group(function (): void {
-    Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:login')->name('auth.login');
-    Route::post('/auth/iniciar-sesion', [AuthController::class, 'login'])->middleware('throttle:login')->name('auth.iniciar-sesion');
+    $platformSession = [
+        \Illuminate\Cookie\Middleware\EncryptCookies::class,
+        \Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse::class,
+        \Illuminate\Session\Middleware\StartSession::class,
+        'throttle:login',
+    ];
+    Route::post('/auth/login', [AuthController::class, 'login'])->middleware($platformSession)->name('auth.login');
+    Route::post('/auth/iniciar-sesion', [AuthController::class, 'login'])->middleware($platformSession)->name('auth.iniciar-sesion');
     Route::post('/auth/registrar', [AuthController::class, 'register'])->middleware('throttle:login')->name('auth.registrar');
 
     Route::middleware(['auth:api', 'tenant.context'])->group(function (): void {
@@ -124,12 +130,16 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         Route::get('/assistant/conversations', [AssistantController::class, 'index'])->middleware($assistant)->name('assistant.conversations.index');
         Route::post('/assistant/conversations', [AssistantController::class, 'store'])->middleware($assistant)->name('assistant.conversations.store');
         Route::post('/assistant/conversations/{conversationId}/messages', [AssistantController::class, 'ask'])->middleware(['throttle:api', $assistant])->name('assistant.messages.store');
+        Route::post('/assistant/conversations/{conversationId}/stream', [AssistantController::class, 'stream'])->middleware(['throttle:api', $assistant])->name('assistant.messages.stream');
+        Route::delete('/assistant/conversations/{conversationId}', [AssistantController::class, 'destroy'])->middleware($assistant)->name('assistant.conversations.destroy');
         Route::get('/assistant/messages/{messageId}', [AssistantController::class, 'showMessage'])->middleware($assistant)->name('assistant.messages.show');
 
         Route::get('/conversaciones', [AssistantController::class, 'index'])->middleware($assistant)->name('conversaciones.index');
         Route::post('/conversaciones', [AssistantController::class, 'store'])->middleware($assistant)->name('conversaciones.store');
         Route::get('/conversaciones/{conversationId}', [AssistantController::class, 'show'])->middleware($assistant)->name('conversaciones.show');
         Route::post('/conversaciones/{conversationId}/mensajes', [AssistantController::class, 'ask'])->middleware(['throttle:api', $assistant])->name('conversaciones.mensajes');
+        Route::post('/conversaciones/{conversationId}/flujo', [AssistantController::class, 'stream'])->middleware(['throttle:api', $assistant])->name('conversaciones.flujo');
+        Route::delete('/conversaciones/{conversationId}', [AssistantController::class, 'destroy'])->middleware($assistant)->name('conversaciones.destroy');
         Route::post('/queries', [AssistantController::class, 'query'])->middleware(['throttle:api', $assistant])->name('queries.store');
         Route::post('/resumenes', [AssistantController::class, 'summarize'])->middleware($assistant)->name('resumenes.store');
         Route::get('/resumenes/{summaryId}', [AssistantController::class, 'showSummary'])->middleware($assistant)->name('resumenes.show');

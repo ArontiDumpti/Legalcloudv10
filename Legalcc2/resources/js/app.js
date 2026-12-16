@@ -1,12 +1,12 @@
-import { loadApiCollections, loadAuditPage, loadCaseDetail, loadCasePage, loadDocumentPage, loadNotificationPage, readPage, request, webRequest } from './api';
+import { loadApiCollections, loadAuditPage, loadCaseDetail, loadCasePage, loadConversations, loadDocumentPage, loadNotificationPage, readPage, request, streamRequest, webRequest } from './api';
 import { caseIdFromPath, paths, viewFromPath, viewPaths } from './endpoints';
 import { closeNavigation, paintChrome, showGate, showLanding, toast } from './chrome';
-import { closeDocumentMenu, findDocument, openDocumentMenu, runDocumentAction } from './documents';
+import { closeDocumentMenu, findDocument, openDocumentMenu, runDocumentAction, showDocumentPdf } from './documents';
 import { drawIcons } from './icons';
-import { escapeHtml } from './format';
+import { escapeHtml, renderChatMarkdown } from './format';
 import { render } from './views';
 import {
-    allowedViews, apiBase, apiMode, can, cases, categories, clearSession, content, documents, readSession, state, users, viewNames, writeSession,
+    allowedViews, apiBase, apiMode, can, canCustomizeAppearance, cases, categories, clearSession, content, documents, readSession, state, users, viewNames, writeSession,
 } from './store';
 
 function showAuthForm(which) {
@@ -62,6 +62,7 @@ function reloadView(view) {
 	if (view === 'documents') return loadDocumentPage();
 	if (view === 'audit') return loadAuditPage();
 	if (view === 'notifications') return loadNotificationPage();
+	if (view === 'assistant') return loadConversations().then(() => render()).catch(() => {});
 }
 function changeView(view, push = true, options = {}) {
 	if (!viewNames[view] || !allowedViews().includes(view)) {
@@ -109,8 +110,6 @@ function openCase(id) {
 function openDialog(id) {
 	if (id === 'upload-modal') {
 		document.querySelector('[data-case-select]').innerHTML = cases.map((item)=>`<option value="${escapeHtml(item.id)}">${escapeHtml(item.reference)} · ${escapeHtml(item.title)}</option>`).join('');
-		const categorySelect = document.querySelector('[data-category-select]');
-		if (categorySelect) categorySelect.innerHTML = `<option value="">Sin categoría</option>${categories.map((item)=>`<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join('')}`;
 	}
 	document.getElementById(id).showModal(); drawIcons(document.getElementById(id));
 }
@@ -163,6 +162,26 @@ async function regenerateAssistantAnswer(index) {
 	state.chat = state.chat.slice(0, userIndex);
 	await ask(question);
 }
+function mapCitation(item, fallbackTitle) {
+	return {
+		reference: item.reference,
+		documentId: item.documentId || '',
+		versionId: item.versionId || '',
+		title: item.title || fallbackTitle || 'Documento',
+		page: item.page ?? null,
+		detail: String(item.excerpt || item.detail || '').trim(),
+	};
+}
+function assistantErrorText(error) {
+	const message = String(error?.message || '').trim();
+	if (message && !/^API \d+$/.test(message)) return message;
+	return 'No se pudo completar la consulta.';
+}
+const localThreads = new Map();
+function rememberLocalThread() {
+	if (apiMode !== 'demo' || !state.conversationId) return;
+	localThreads.set(state.conversationId, state.chat.map((message) => ({ ...message })));
+}
 async function ask(question) {
 	if (!can('assistant.use')) return toast('Tu rol no tiene acceso al asistente.');
 	const clean = question.trim(); if (!clean) return;
@@ -170,24 +189,47 @@ async function ask(question) {
 	if (!state.assistantCaseId || !state.assistantDocumentId) return toast('Elige un expediente y un documento con texto extraído.');
 	const selectedDocument = documents.find((doc) => doc.id === state.assistantDocumentId);
 	state.assistantBusy = true;
+	if (apiMode === 'demo' && !state.conversationId) {
+		state.conversationId = `local-${Date.now()}`;
+		state.conversations = [{ id: state.conversationId, title: clean.slice(0, 80) }, ...(state.conversations || [])];
+	}
 	state.chat.push({ role: 'user', text: clean }, { role: 'assistant', text: '', status: 'processing' });
 	render();
 	scrollAssistantChat();
 	if (apiMode !== 'demo') {
+		const pending = state.chat[state.chat.length - 1];
 		try {
 			if (!state.conversationId) {
-				const conversation = await request(paths.conversations, { method: 'POST', body: JSON.stringify({ title: clean.slice(0,80), caseId: state.assistantCaseId }) });
+				const conversation = await request(paths.conversations, { method: 'POST', body: JSON.stringify({ title: clean.slice(0, 80), caseId: state.assistantCaseId }) });
 				state.conversationId = conversation.data?.id || conversation.id;
 			}
-			const answer = await request(paths.messages(state.conversationId), { method: 'POST', body: JSON.stringify({ question: clean, caseId: state.assistantCaseId, documentIds: [state.assistantDocumentId] }) });
-			const citations = (Array.isArray(answer.citations) ? answer.citations : [])
-				.filter((item) => String(item.excerpt || item.title || '').trim() !== '')
-				.map((item) => ({ title: item.title || selectedDocument?.title || 'Documento', page: item.page ?? null, detail: String(item.excerpt || '').trim() }));
-			state.chat[state.chat.length-1] = { role:'assistant', text:answer.content, citations, status: 'completed' };
-		} catch {
-			state.chat[state.chat.length-1] = { role:'assistant', text:'La consulta no pudo completarse. Verifica que el documento tenga texto extraído.', status: 'failed' };
+			let painted = false;
+			const answer = await streamRequest(paths.messageStream(state.conversationId), { question: clean, caseId: state.assistantCaseId, documentIds: [state.assistantDocumentId] }, (token) => {
+				pending.text += token;
+				pending.status = 'streaming';
+				const node = document.querySelector(`[data-chat-index="${state.chat.length - 1}"] .chat-markdown`);
+				if (!painted || !node) {
+					painted = true;
+					render();
+					scrollAssistantChat();
+					return;
+				}
+				node.innerHTML = renderChatMarkdown(pending.text);
+				scrollAssistantChat();
+			});
+			const message = answer?.message || {};
+			pending.text = message.content || pending.text;
+			pending.status = message.status || 'completed';
+			pending.citations = (Array.isArray(message.citations) ? message.citations : [])
+				.filter((item) => String(item.excerpt || item.title || item.documentId || '').trim() !== '')
+				.map((item) => mapCitation(item, selectedDocument?.title));
+		} catch (error) {
+			const detail = assistantErrorText(error);
+			pending.text = pending.text ? `${pending.text}\n\n${detail}` : detail;
+			pending.status = 'failed';
 		}
 		state.assistantBusy = false;
+		try { await loadConversations(); } catch { /* La respuesta ya está en el hilo. */ }
 		render();
 		scrollAssistantChat();
 		return;
@@ -211,13 +253,100 @@ async function ask(question) {
 			? 'PRIMERA: Tener por presentado el escrito.\n\nSEGUNDA: Notificar a las partes.\n\nTERCERA: Archivar copia en el expediente.'
 			: 'Fragmento de ejemplo del texto extraído.';
 	window.setTimeout(()=>{
-		state.chat[state.chat.length-1]={role:'assistant',text:demoText,citation:{title:selectedDocument?.title || 'Documento de ejemplo',page:2,detail:demoQuote},status:'completed'};
+		state.chat[state.chat.length-1]={role:'assistant',text:`${demoText} [S1]`,citations:[{reference:1,documentId:selectedDocument?.id || '',title:selectedDocument?.title || 'Documento de ejemplo',page:2,detail:demoQuote}],status:'completed'};
+		rememberLocalThread();
 		state.assistantBusy=false;
 		render();
 		scrollAssistantChat();
 	},700);
 }
+async function openCitedDocument(button) {
+	const documentId = button.dataset.documentId || '';
+	const versionId = button.dataset.versionId || '';
+	const page = Number(button.dataset.page) || 0;
+	if (!documentId) return toast('Esta fuente no tiene un documento asociado.');
+	let doc = documents.find((item) => item.id === documentId);
+	if (!doc && apiMode !== 'demo') {
+		try {
+			const payload = await request(paths.document(documentId));
+			if (payload.data) {
+				doc = payload.data;
+				documents.push(doc);
+			}
+		} catch (error) {
+			return toast(assistantErrorText(error));
+		}
+	}
+	if (!doc) return toast('No se pudo abrir el documento.');
+	await showDocumentPdf(doc, { page, versionId });
+}
+async function openStoredConversation(id) {
+	if (!id || state.assistantBusy || id === state.conversationId) return;
+	if (apiMode === 'demo') {
+		rememberLocalThread();
+		state.conversationId = id;
+		state.chat = (localThreads.get(id) || []).map((message) => ({ ...message }));
+		render();
+		return;
+	}
+	try {
+		const payload = await request(paths.conversation(id));
+		const data = payload.data || {};
+		state.conversationId = id;
+		if (data.caseId) {
+			state.assistantCaseId = data.caseId;
+			state.assistantExpandedCases[data.caseId] = true;
+		}
+		state.chat = (payload.messages || []).map((message) => ({
+			role: message.role,
+			text: message.content || '',
+			status: message.status,
+			citations: (message.citations || []).map((item) => mapCitation(item)),
+		}));
+		const cited = state.chat.flatMap((message) => message.citations || []).find((item) => item.documentId);
+		if (cited?.documentId) {
+			state.assistantDocumentId = cited.documentId;
+			if (!documents.some((item) => item.id === cited.documentId)) {
+				try {
+					const documentPayload = await request(paths.document(cited.documentId));
+					if (documentPayload.data) documents.push(documentPayload.data);
+				} catch { /* El hilo se muestra aunque el archivo no esté en la biblioteca. */ }
+			}
+		}
+		render();
+		scrollAssistantChat();
+	} catch (error) {
+		toast(assistantErrorText(error));
+	}
+}
+async function deleteStoredConversation(id) {
+	if (!id || state.assistantBusy) return;
+	const title = (state.conversations || []).find((item) => item.id === id)?.title || 'esta conversación';
+	if (!window.confirm(`¿Eliminar "${title}"? Esta acción no se puede deshacer.`)) return;
+	if (apiMode === 'demo') {
+		localThreads.delete(id);
+		state.conversations = (state.conversations || []).filter((item) => item.id !== id);
+		if (state.conversationId === id) resetAssistantThread();
+		render();
+		return;
+	}
+	try {
+		await request(paths.conversation(id), { method: 'DELETE' });
+		if (state.conversationId === id) resetAssistantThread();
+		await loadConversations();
+		render();
+		toast('Conversación eliminada.');
+	} catch (error) {
+		toast(assistantErrorText(error));
+	}
+}
 document.addEventListener('click',async(event)=>{
+	const citation = event.target.closest('[data-citation-open]');
+	if (citation) { await openCitedDocument(citation); return; }
+	const deleteConversation = event.target.closest('[data-conversation-delete]');
+	if (deleteConversation) { await deleteStoredConversation(deleteConversation.dataset.conversationDelete); return; }
+	const openConversation = event.target.closest('[data-conversation-open]');
+	if (openConversation) { await openStoredConversation(openConversation.dataset.conversationOpen); return; }
 	const menuButton=event.target.closest('[data-document-menu]');
 	if(menuButton){const id=menuButton.dataset.documentMenu;const open=document.querySelector('[data-document-menu-panel]');if(open?.dataset.documentMenuPanel===id)closeDocumentMenu();else openDocumentMenu(menuButton,id);return;}
 	const documentAction=event.target.closest('[data-document-action]');
@@ -247,10 +376,12 @@ document.addEventListener('click',async(event)=>{
 	if(readNotification){if(apiMode!=='demo'){try{await request(paths.notificationRead(readNotification.dataset.notificationRead),{method:'POST'});await loadNotificationPage();}catch{toast('No se pudo marcar la notificación.');}}return;}
 	if(event.target.closest('[data-notifications-read-all]')){if(apiMode==='demo')return toast('En el modo de demostración los avisos son de ejemplo.');try{await request(paths.notificationReadAll,{method:'POST'});await loadNotificationPage();toast('Notificaciones marcadas como leídas.');}catch{toast('No se pudieron marcar las notificaciones.');}return;}
 	const unreadToggle=event.target.closest('[data-notifications-unread]');if(unreadToggle){state.notificationUnread=unreadToggle.dataset.notificationsUnread==='1';state.paging.notifications.page=1;if(apiMode!=='demo')return loadNotificationPage();render();return;}
+	const settingsReset=event.target.closest('[data-settings-reset]');
+	if(settingsReset){const form=settingsReset.closest('form');if(!form)return;const name=form.querySelector('[name=name]');const email=form.querySelector('[name=email]');if(name)name.value=state.user?.name||'';if(email)email.value=state.user?.email||'';const error=form.querySelector('[data-settings-error]');if(error){error.hidden=true;error.textContent='';}form.querySelectorAll('[aria-invalid]').forEach((field)=>field.removeAttribute('aria-invalid'));return;}
 	const settingsSection=event.target.closest('button[data-settings-section]');
-	if(settingsSection){state.settingsSection=settingsSection.dataset.settingsSection;state.view='settings';const next=state.settingsSection==='password'?'/settings/password':state.settingsSection==='appearance'?'/settings/appearance':'/settings/profile';if(location.pathname!==next)history.pushState({view:'settings'},'',next);render();return;}
+	if(settingsSection){if(settingsSection.dataset.settingsSection==='appearance'&&!canCustomizeAppearance())return toast('Tu rol no puede cambiar la apariencia.');state.settingsSection=settingsSection.dataset.settingsSection;state.view='settings';const next=state.settingsSection==='password'?'/settings/password':state.settingsSection==='appearance'?'/settings/appearance':'/settings/profile';if(location.pathname!==next)history.pushState({view:'settings'},'',next);render();return;}
 	const paletteChoice=event.target.closest('[data-palette-choice]');
-	if(paletteChoice){applyColorPalette(paletteChoice.dataset.paletteChoice);if(state.view==='settings')render();toast('Paleta de color aplicada.');return;}
+	if(paletteChoice){if(!canCustomizeAppearance())return toast('Tu rol no puede cambiar la apariencia.');applyColorPalette(paletteChoice.dataset.paletteChoice);if(state.view==='settings')render();toast('Paleta de color aplicada.');return;}
 	const tenantIcon=event.target.closest('[data-tenant-icon]');
 	if(tenantIcon){if(!can('users.manage'))return toast('Solo un administrador puede cambiar el ícono del espacio.');const nextIcon=tenantIcon.dataset.tenantIcon;if(apiMode==='demo'){state.organization={...state.organization,icon:nextIcon};paintChrome();render();return toast('Ícono del espacio actualizado.');}try{const response=await request(paths.organization,{method:'PATCH',body:JSON.stringify({icon:nextIcon})});state.organization={...state.organization,...response.data};writeSession({...readSession(),organization:state.organization});paintChrome();render();toast('Ícono del espacio actualizado.');}catch(error){toast(error?.message && !String(error.message).startsWith('API ') ? error.message : 'No se pudo guardar el ícono.');}return;}
 	if(event.target.closest('[data-delete-profile]')){if(apiMode==='demo')return toast('En el modo de demostración la cuenta es de ejemplo.');if(!window.confirm('¿Suspender tu cuenta? Tendrás que pedir a un administrador que la reactive.'))return;try{await webRequest('/settings/profile',{method:'DELETE'});}catch{}clearSession();showLanding();return;}
@@ -374,7 +505,7 @@ document.addEventListener('change',(event)=>{
 			.finally(()=>{select.disabled=false;});
 	}
 	if(event.target.matches('[data-user-role]')){const select=event.target;if(!can('users.manage')||apiMode==='demo')return toast('En el modo de demostración los roles son de ejemplo.');request(`${paths.user(select.dataset.userRole)}/roles`,{method:'PUT',body:JSON.stringify({roles:[select.value]})}).then(()=>loadApiCollections()).then(()=>toast('Rol actualizado.')).catch(()=>{toast('No se pudo cambiar el rol.');loadApiCollections();});}
-	if(event.target.matches('[data-appearance]')){applyAppearanceMode(event.target.value);toast('Modo de apariencia guardado.');}
+	if(event.target.matches('[data-appearance]')){if(!canCustomizeAppearance())return toast('Tu rol no puede cambiar la apariencia.');applyAppearanceMode(event.target.value);toast('Modo de apariencia guardado.');}
 });
 document.addEventListener('input',(event)=>{
 	if(!event.target.matches('[data-delete-case-phrase]'))return;
@@ -416,7 +547,13 @@ document.addEventListener('submit',async(event)=>{
 	}
 	if(event.target.matches('[data-login-form]')){
 		event.preventDefault();const form=event.target,error=form.querySelector('[data-login-error]'),payload=Object.fromEntries(new FormData(form));error.hidden=true;
-		try{const response=await fetch(`${apiBase}${paths.login}`,{method:'POST',headers:{Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify(payload)});if(!response.ok)throw new Error('invalid');const session=await response.json();const user={...session.user,home:session.home||'/dashboard'};writeSession({accessToken:session.accessToken,user,organization:session.organization});state.user=user;state.organization=session.organization;showGate('app');goHome();paintChrome();render();await loadApiCollections();}catch{error.textContent='Correo o contraseña incorrectos.';error.hidden=false;}
+		try{
+			const response=await fetch(`${apiBase}${paths.login}`,{method:'POST',credentials:'same-origin',headers:{Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify(payload)});
+			if(!response.ok)throw new Error('invalid');
+			const session=await response.json();
+			if(session.platform===true && session.redirect==='/superadmin'){window.location.assign('/superadmin');return;}
+			const user={...session.user,home:session.home||'/dashboard'};writeSession({accessToken:session.accessToken,user,organization:session.organization});state.user=user;state.organization=session.organization;showGate('app');goHome();paintChrome();render();await loadApiCollections();
+		}catch{error.textContent='Correo o contraseña incorrectos.';error.hidden=false;}
 	}
 	if(event.target.matches('[data-category-form]')){
 		event.preventDefault();const form=event.target,payload=Object.fromEntries(new FormData(form));
@@ -425,13 +562,26 @@ document.addEventListener('submit',async(event)=>{
 	}
 	if(event.target.matches('[data-settings-profile]')){
 		event.preventDefault();
+		const form=event.target;
 		if(apiMode==='demo')return toast('En el modo de demostración el perfil es de ejemplo.');
-		try{const profile=await webRequest('/settings/profile',{method:'PATCH',body:JSON.stringify(Object.fromEntries(new FormData(event.target)))});state.user={...state.user,...profile.data};writeSession({...readSession(),user:state.user});paintChrome();toast('Perfil actualizado.');}catch{toast('No se pudo actualizar el perfil.');}
+		await submitSettingsForm(form, async () => {
+			const profile=await webRequest('/settings/profile',{method:'PATCH',body:JSON.stringify(Object.fromEntries(new FormData(form)))});
+			state.user={...state.user,...profile.data};
+			writeSession({...readSession(),user:state.user});
+			paintChrome();
+			render();
+			toast('Perfil actualizado.');
+		}, 'No se pudo actualizar el perfil.');
 	}
 	if(event.target.matches('[data-settings-password]')){
 		event.preventDefault();
+		const form=event.target;
 		if(apiMode==='demo')return toast('En el modo de demostración no se cambia la contraseña.');
-		try{await webRequest('/settings/password',{method:'PUT',body:JSON.stringify(Object.fromEntries(new FormData(event.target)))});event.target.reset();toast('Contraseña actualizada.');}catch{toast('No se pudo cambiar la contraseña. Revisa la actual y que la nueva tenga al menos 12 caracteres.');}
+		await submitSettingsForm(form, async () => {
+			await webRequest('/settings/password',{method:'PUT',body:JSON.stringify(Object.fromEntries(new FormData(form)))});
+			form.reset();
+			toast('Contraseña actualizada.');
+		}, 'No se pudo cambiar la contraseña.');
 	}
 	if(event.target.matches('[data-user-form]')){
 		event.preventDefault();const form=event.target,raw=Object.fromEntries(new FormData(form));
@@ -489,7 +639,13 @@ document.addEventListener('input',(event)=>{
 		});
 	}
 });
-document.addEventListener('keydown',(event)=>{if(event.key==='Escape'){document.querySelector('[data-notification-popover]').hidden=true;closeDocumentMenu();}});
+document.addEventListener('keydown',(event)=>{
+	if(event.key==='Escape'){document.querySelector('[data-notification-popover]').hidden=true;closeDocumentMenu();}
+	if(event.key==='Enter' && !event.shiftKey && event.target.matches('[data-chat-form] textarea') && !event.target.disabled){
+		event.preventDefault();
+		event.target.closest('form')?.requestSubmit();
+	}
+});
 window.addEventListener('scroll',closeDocumentMenu,true);
 window.addEventListener('resize',closeDocumentMenu);
 function applyInitialView() {
@@ -581,17 +737,55 @@ function restoreAppearancePreferences() {
 	applyColorPalette(localStorage.getItem('legalcloud.palette') || document.documentElement.dataset.palette || 'bosque');
 }
 
+function settingsErrorText(error, fallback) {
+	const message = String(error?.message || '').trim();
+	if (message && !/^API \d+$/.test(message)) return message;
+	return fallback;
+}
+async function submitSettingsForm(form, action, fallback) {
+	const error = form.querySelector('[data-settings-error]');
+	const save = form.querySelector('[data-settings-save]');
+	if (error) { error.hidden = true; error.textContent = ''; }
+	form.querySelectorAll('[aria-invalid]').forEach((field) => field.removeAttribute('aria-invalid'));
+	const idle = save?.textContent || '';
+	if (save) { save.disabled = true; save.setAttribute('aria-busy', 'true'); if (save.dataset.settingsSave) save.textContent = save.dataset.settingsSave; }
+	form.setAttribute('aria-busy', 'true');
+	try {
+		await action();
+	} catch (caught) {
+		const message = settingsErrorText(caught, fallback);
+		if (error) { error.textContent = message; error.hidden = false; }
+		form.querySelectorAll('input').forEach((field) => field.setAttribute('aria-invalid', 'true'));
+		toast(message);
+	} finally {
+		form.removeAttribute('aria-busy');
+		if (save?.isConnected) { save.disabled = false; save.removeAttribute('aria-busy'); if (idle) save.textContent = idle; }
+	}
+}
+function guardAppearanceSection() {
+	if (canCustomizeAppearance()) return;
+	if (state.settingsSection !== 'appearance' && location.pathname !== '/settings/appearance') return;
+	state.settingsSection = 'profile';
+	if (location.pathname === '/settings/appearance') history.replaceState({ view: 'settings' }, '', '/settings/profile');
+}
 function boot(){
 	drawIcons();
 	bindLandingNav();
 	bindLandingStory();
 	state.settingsSection = document.documentElement.dataset.initialSettingsSection || 'profile';
 	restoreAppearancePreferences();
-	window.addEventListener('popstate', () => { const view = viewFromPath(location.pathname); if (view) changeView(view, false); });
+	window.addEventListener('popstate', () => {
+		if (location.pathname === '/settings/appearance') state.settingsSection = 'appearance';
+		else if (location.pathname === '/settings/password') state.settingsSection = 'password';
+		else if (location.pathname === '/settings/profile') state.settingsSection = 'profile';
+		guardAppearanceSection();
+		const view = viewFromPath(location.pathname);
+		if (view) changeView(view, false);
+	});
 	if(apiMode==='demo'){applyInitialView();showGate('app');paintChrome();render();return;}
 	cases.length=0;documents.length=0;users.length=0;categories.length=0;
 	const session=readSession();
 	if(!session?.accessToken){showLanding();return;}
-	state.user=session.user;state.organization=session.organization;applyInitialView();showGate('app');paintChrome();render();loadApiCollections();
+	state.user=session.user;state.organization=session.organization;guardAppearanceSection();applyInitialView();showGate('app');paintChrome();render();loadApiCollections();
 }
 boot();

@@ -95,6 +95,11 @@
 	.auth-card h1 { font-size: 32px; }
 	.search-hero { gap: 10px; }
 	.search-hero input, .search-hero select { width: 100%; }
+	.settings-card { padding: 16px; }
+	.settings-facts { grid-template-columns: 1fr; }
+	.settings-account { align-items: flex-start; }
+	.settings-actions, .settings-danger { align-items: stretch; flex-direction: column; }
+	.settings-actions .button, .settings-danger .button { width: 100%; }
 }
 
 @media (max-height: 820px) {

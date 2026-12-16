@@ -14,10 +14,12 @@ use App\Http\Requests\Api\V1\AskAssistantRequest;
 use App\Http\Requests\Api\V1\CreateConversationRequest;
 use App\Http\Resources\Api\V1\AssistantMessageResource;
 use App\Http\Resources\Api\V1\ConversationResource;
+use App\Domain\Tenancy\TenantContext;
 use App\Models\AssistantMessage;
 use App\Models\Citation;
 use App\Models\Conversation;
 use App\Models\ProcessingJob;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -149,6 +151,7 @@ class AssistantController extends Controller
                 $data['caseId'] ?? $conversation->case_id,
                 $data['documentIds'] ?? null,
                 $data['answerMode'] ?? 'answer',
+                $this->recentHistory($conversation, [$question->id, $answer->id]),
             );
         } catch (ValidationException $exception) {
             $answer->update(['status' => 'failed', 'error_code' => 'validation_failed']);
@@ -189,25 +192,111 @@ class AssistantController extends Controller
 
         // 10. Persistir respuesta y fuentes documentales.
         $answer->update(['content' => $result['content'], 'status' => 'completed']);
-        $visibleDocuments = app(RecordScope::class)->documents($request->user())->pluck('id')->all();
-        foreach ($result['citations'] as $index => $citation) {
-            if (! in_array($citation['documentId'] ?? '', $visibleDocuments, true)) {
-                continue;
-            }
-            Citation::query()->create([
-                'organization_id' => $conversation->organization_id,
-                'assistant_message_id' => $answer->id,
-                'reference_number' => $citation['reference'] ?? $index + 1,
-                'document_id' => $citation['documentId'],
-                'document_version_id' => $citation['versionId'],
-                'page' => $citation['page'],
-                'excerpt' => $citation['excerpt'],
-                'relevance' => $citation['relevance'],
-            ]);
-        }
+        $this->storeCitations($request->user(), $conversation, $answer, $result['citations']);
         $conversation->touch();
 
         return response()->json((new AssistantMessageResource($answer->load('citations.document')))->resolve());
+    }
+
+    public function stream(AskAssistantRequest $request, string $conversationId, AuditLogger $audit, AssistantQueryPipeline $pipeline): \Symfony\Component\HttpFoundation\StreamedResponse
+    {
+        $conversation = $this->findConversation($request, $conversationId);
+        $data = $request->validated();
+        if (! $conversation->case_id && ! empty($data['caseId'])) {
+            $conversation->update(['case_id' => $data['caseId']]);
+        }
+        $question = AssistantMessage::query()->create([
+            'organization_id' => $conversation->organization_id,
+            'conversation_id' => $conversation->id,
+            'role' => 'user',
+            'content' => $data['question'],
+            'status' => 'completed',
+        ]);
+        $answer = AssistantMessage::query()->create([
+            'organization_id' => $conversation->organization_id,
+            'conversation_id' => $conversation->id,
+            'role' => 'assistant',
+            'content' => '',
+            'status' => 'processing',
+        ]);
+        $audit->record($request, $request->user(), 'assistant.query', 'conversation', $conversation->id, ['questionMessageId' => $question->id, 'stream' => true]);
+        $history = $this->recentHistory($conversation, [$question->id, $answer->id]);
+        $user = $request->user();
+
+        return response()->stream(function () use ($pipeline, $user, $data, $conversation, $answer, $history): void {
+            app(TenantContext::class)->runAs((string) $user->organization_id, function () use ($pipeline, $user, $data, $conversation, $answer, $history): void {
+            $buffer = '';
+            $emit = function (string $event, array $payload): void {
+                echo 'event: '.$event."\n";
+                echo 'data: '.json_encode($payload, JSON_UNESCAPED_UNICODE)."\n\n";
+                if (ob_get_level() > 0) {
+                    ob_flush();
+                }
+                flush();
+            };
+            try {
+                $tokens = $pipeline->stream(
+                    $user,
+                    $data['question'],
+                    $data['caseId'] ?? $conversation->case_id,
+                    $data['documentIds'] ?? null,
+                    $data['answerMode'] ?? 'answer',
+                    $history,
+                );
+                foreach ($tokens as $token) {
+                    if (! is_string($token) || $token === '') {
+                        continue;
+                    }
+                    $buffer .= $token;
+                    $emit('token', ['text' => $token]);
+                }
+                $result = $tokens->getReturn();
+                $citations = is_array($result) ? ($result['citations'] ?? []) : [];
+                $answer->update(['content' => $buffer, 'status' => 'completed']);
+                $this->storeCitations($user, $conversation, $answer, is_array($citations) ? $citations : []);
+                $conversation->touch();
+                $emit('done', [
+                    'message' => (new AssistantMessageResource($answer->load('citations.document')))->resolve(),
+                ]);
+            } catch (ValidationException $exception) {
+                $message = collect($exception->errors())->flatten()->first();
+                $this->failStream($answer, $buffer, is_string($message) ? $message : 'La consulta no es válida.', 'validation_failed', $emit);
+            } catch (EmbeddingProviderNotConfigured|ProviderNotConfigured) {
+                $this->failStream($answer, $buffer, 'El servicio de inteligencia artificial no está configurado.', 'provider_unavailable', $emit);
+            } catch (EmbeddingProviderFailed|LlmProviderFailed) {
+                $this->failStream($answer, $buffer, 'El modelo no pudo completar la respuesta.', 'provider_failed', $emit);
+            } catch (\Throwable) {
+                $this->failStream($answer, $buffer, 'No se pudo completar la consulta.', 'stream_failed', $emit);
+            }
+            });
+        }, 200, [
+            'Content-Type' => 'text/event-stream; charset=UTF-8',
+            'Cache-Control' => 'no-cache, no-store',
+            'X-Accel-Buffering' => 'no',
+        ]);
+    }
+
+    public function destroy(Request $request, string $conversationId, AuditLogger $audit): \Symfony\Component\HttpFoundation\Response
+    {
+        $conversation = $this->findConversation($request, $conversationId);
+        $messageIds = AssistantMessage::query()
+            ->where('organization_id', $conversation->organization_id)
+            ->where('conversation_id', $conversation->id)
+            ->pluck('id');
+        if ($messageIds->isNotEmpty()) {
+            Citation::query()
+                ->where('organization_id', $conversation->organization_id)
+                ->whereIn('assistant_message_id', $messageIds)
+                ->delete();
+            AssistantMessage::query()
+                ->where('organization_id', $conversation->organization_id)
+                ->where('conversation_id', $conversation->id)
+                ->delete();
+        }
+        $audit->record($request, $request->user(), 'assistant.conversation_deleted', 'conversation', $conversation->id);
+        $conversation->delete();
+
+        return response()->noContent();
     }
 
     public function showMessage(Request $request, string $messageId): AssistantMessageResource
@@ -218,6 +307,61 @@ class AssistantController extends Controller
             ->with('citations.document')->whereKey($messageId)->firstOrFail();
 
         return new AssistantMessageResource($message);
+    }
+
+    /** @param  list<array<string, mixed>>  $citations */
+    private function storeCitations(User $user, Conversation $conversation, AssistantMessage $answer, array $citations): void
+    {
+        $visibleDocuments = app(RecordScope::class)->documents($user)->pluck('id')->all();
+        foreach ($citations as $index => $citation) {
+            if (! is_array($citation) || ! in_array($citation['documentId'] ?? '', $visibleDocuments, true)) {
+                continue;
+            }
+            Citation::query()->create([
+                'organization_id' => $conversation->organization_id,
+                'assistant_message_id' => $answer->id,
+                'reference_number' => $citation['reference'] ?? $index + 1,
+                'document_id' => $citation['documentId'],
+                'document_version_id' => $citation['versionId'] ?? null,
+                'page' => $citation['page'] ?? null,
+                'excerpt' => (string) ($citation['excerpt'] ?? ''),
+                'relevance' => $citation['relevance'] ?? null,
+            ]);
+        }
+    }
+
+    /** @param  list<string>  $exceptIds */
+    private function recentHistory(Conversation $conversation, array $exceptIds): array
+    {
+        return AssistantMessage::query()
+            ->where('organization_id', $conversation->organization_id)
+            ->where('conversation_id', $conversation->id)
+            ->where('status', 'completed')
+            ->whereIn('role', ['user', 'assistant'])
+            ->when($exceptIds !== [], fn ($query) => $query->whereNotIn('id', $exceptIds))
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(8)
+            ->get()
+            ->sortBy(fn (AssistantMessage $message): string => ($message->created_at?->format('U.u') ?? '').'|'.$message->id)
+            ->values()
+            ->map(fn (AssistantMessage $message): array => [
+                'role' => $message->role,
+                'content' => mb_substr(trim((string) $message->content), 0, 1500),
+            ])
+            ->filter(fn (array $turn): bool => $turn['content'] !== '')
+            ->values()
+            ->all();
+    }
+
+    private function failStream(AssistantMessage $answer, string $buffer, string $message, string $code, \Closure $emit): void
+    {
+        $answer->update([
+            'content' => $buffer !== '' ? $buffer : $message,
+            'status' => 'failed',
+            'error_code' => $code,
+        ]);
+        $emit('error', ['message' => $message]);
     }
 
     private function findConversation(Request $request, string $conversationId): Conversation

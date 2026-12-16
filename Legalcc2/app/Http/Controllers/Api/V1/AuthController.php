@@ -13,9 +13,11 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\LoginRequest;
 use App\Http\Resources\Api\V1\UserResource;
 use App\Models\Organization;
+use App\Models\SuperAdmin;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -24,6 +26,10 @@ class AuthController extends Controller
 {
     public function login(LoginRequest $request, ApiTokenService $tokens, AuditLogger $audit, RoleCatalog $roles): JsonResponse
     {
+        if ($platform = $this->platformLogin($request)) {
+            return $platform;
+        }
+
         if (app(IamClient::class)->enabled()) {
             return $this->loginThroughIam($request);
         }
@@ -147,6 +153,32 @@ class AuthController extends Controller
         $audit->record($request, $user, 'auth.logout', 'user', $user->public_id);
 
         return response()->json(null, 204);
+    }
+
+    private function platformLogin(LoginRequest $request): ?JsonResponse
+    {
+        $email = strtolower(trim($request->validated('email')));
+        $admin = SuperAdmin::query()->where('email', $email)->first();
+
+        if ($admin === null) {
+            return null;
+        }
+
+        $authenticated = $admin->isActive() && Auth::guard('superadmin')->attempt([
+            'email' => $admin->email,
+            'password' => $request->validated('password'),
+        ]);
+
+        if (! $authenticated) {
+            return response()->json(['code' => 'unauthenticated', 'message' => 'The supplied credentials are invalid.'], 401);
+        }
+
+        $request->session()->regenerate();
+
+        return response()->json([
+            'platform' => true,
+            'redirect' => '/superadmin',
+        ]);
     }
 
     private function loginThroughIam(LoginRequest $request): JsonResponse

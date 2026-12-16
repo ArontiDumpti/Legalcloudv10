@@ -33,7 +33,7 @@ class BootstrapSuperAdmin extends Command
         );
 
         $this->info("Super admin '{$admin->email}' ready.");
-        $this->comment('Sign in at /superadmin/login');
+        $this->comment('Sign in from the home page. The platform opens only for this account.');
 
         return self::SUCCESS;
     }

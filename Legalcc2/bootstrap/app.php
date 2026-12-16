@@ -26,11 +26,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => RequireRole::class,
             'permission' => RequirePermission::class,
         ]);
-        $middleware->redirectGuestsTo(function (Request $request) {
-            return $request->is('superadmin', 'superadmin/*')
-                ? route('superadmin.login')
-                : '/';
-        });
+        $middleware->redirectGuestsTo(fn () => '/');
         $middleware->redirectUsersTo(function (Request $request) {
             return $request->is('superadmin', 'superadmin/*')
                 ? route('superadmin.dashboard')

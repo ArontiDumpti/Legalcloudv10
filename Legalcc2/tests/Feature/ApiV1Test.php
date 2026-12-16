@@ -210,7 +210,7 @@ class ApiV1Test extends TestCase
 
             public bool $allowExternalLegal = false;
 
-            public function answer(string $question, array $sources, string $mode = 'answer', bool $allowExternalLegal = false): string
+            public function answer(string $question, array $sources, string $mode = 'answer', bool $allowExternalLegal = false, array $history = []): string
             {
                 if ($sources === []) {
                     throw new \RuntimeException('The test expected retrieved sources.');

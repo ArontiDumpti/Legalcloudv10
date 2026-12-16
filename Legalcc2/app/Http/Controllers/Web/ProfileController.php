@@ -26,6 +26,13 @@ class ProfileController extends Controller
             'organizationId' => ['prohibited'],
             'role' => ['prohibited'],
             'status' => ['prohibited'],
+        ], [
+            'name.required' => 'Escribe tu nombre.',
+            'name.min' => 'El nombre debe tener al menos 2 caracteres.',
+            'name.max' => 'El nombre es demasiado largo.',
+            'email.required' => 'Escribe tu correo.',
+            'email.email' => 'El correo no es válido.',
+            'email.max' => 'El correo es demasiado largo.',
         ]);
         if (isset($data['email'])) {
             $taken = User::query()->where('email_hash', User::emailLookupHash($data['email']))
@@ -53,6 +60,11 @@ class ProfileController extends Controller
         $data = $request->validate([
             'currentPassword' => ['required', 'string'],
             'password' => ['required', 'string', 'min:12', 'max:255', 'confirmed'],
+        ], [
+            'currentPassword.required' => 'Escribe tu contraseña actual.',
+            'password.required' => 'Escribe la nueva contraseña.',
+            'password.min' => 'La nueva contraseña debe tener al menos 12 caracteres.',
+            'password.confirmed' => 'La confirmación no coincide con la nueva contraseña.',
         ]);
         abort_unless(Hash::check($data['currentPassword'], $request->user()->password), 422, 'La contraseña actual no coincide.');
         $request->user()->forceFill(['password' => $data['password']])->save();

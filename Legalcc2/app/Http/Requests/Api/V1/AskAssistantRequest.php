@@ -53,6 +53,9 @@ class AskAssistantRequest extends FormRequest
     {
         return [
             'caseId.required' => 'Selecciona un expediente antes de consultar.',
+            'question.required' => 'Escribe una pregunta.',
+            'question.min' => 'La pregunta debe tener al menos 3 caracteres.',
+            'question.max' => 'La pregunta es demasiado larga.',
         ];
     }
 }

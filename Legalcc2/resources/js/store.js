@@ -78,6 +78,7 @@ export const state = {
     query: '',
     searchHits: null,
     conversationId: null,
+    conversations: [],
     chat: [],
     assistantCaseId: '',
     assistantDocumentId: '',
@@ -169,6 +170,10 @@ export function permissions() {
 
 export function can(permission) {
     return permissions().includes(permission);
+}
+
+export function canCustomizeAppearance() {
+    return state.user?.role !== 'consultant';
 }
 
 export function canWrite() {

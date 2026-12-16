@@ -79,7 +79,7 @@ export async function showDocumentText(doc) {
 		body.textContent = 'No se pudo cargar el texto extraído.';
 	}
 }
-export async function showDocumentPdf(doc) {
+export async function showDocumentPdf(doc, options = {}) {
 	const dialog = document.getElementById('document-pdf-modal');
 	const status = dialog.querySelector('[data-pdf-status]');
 	const frame = dialog.querySelector('[data-pdf-frame]');
@@ -94,11 +94,14 @@ export async function showDocumentPdf(doc) {
 	status.textContent = 'Cargando PDF…';
 	drawIcons(dialog);
 	if (!dialog.open) dialog.showModal();
+	const page = Number(options.page) || 0;
 	if (apiMode === 'demo') {
-		status.textContent = 'En el modo de demostración no hay un PDF real para mostrar.';
+		status.textContent = page > 0
+			? `En el modo de demostración no hay un PDF real. La fuente corresponde a la página ${page}.`
+			: 'En el modo de demostración no hay un PDF real para mostrar.';
 		return;
 	}
-	const versionId = doc.currentVersion?.id;
+	const versionId = options.versionId || doc.currentVersion?.id;
 	if (!versionId) {
 		status.textContent = 'Este documento todavía no tiene una versión descargable.';
 		return;
@@ -117,7 +120,7 @@ export async function showDocumentPdf(doc) {
 		const pdfBlob = raw.type.includes('pdf') ? raw : new Blob([raw], { type: 'application/pdf' });
 		const url = URL.createObjectURL(pdfBlob);
 		dialog.dataset.pdfUrl = url;
-		frame.src = url;
+		frame.src = page > 0 ? `${url}#page=${page}` : url;
 		frame.hidden = false;
 		status.hidden = true;
 		const revoke = () => {

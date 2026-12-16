@@ -14,8 +14,9 @@ class ExtractiveLlmProvider implements LlmProvider
         'cual', 'cuál', 'cuales', 'cuáles', 'tiene', 'tienen', 'debe', 'deben', 'puede', 'pueden',
     ];
 
-    public function answer(string $question, array $sources, string $mode = 'answer', bool $allowExternalLegal = false): string
+    public function answer(string $question, array $sources, string $mode = 'answer', bool $allowExternalLegal = false, array $history = []): string
     {
+        $question = $this->withRecentContext($question, $history);
         $corpus = implode("\n\n", array_map(
             fn (array $source): string => (string) ($source['content'] ?? ''),
             $sources,
@@ -74,6 +75,38 @@ class ExtractiveLlmProvider implements LlmProvider
         }
 
         return implode(' ', $lines);
+    }
+
+    /**
+     * @param  list<array{content: string, citation: array<string, mixed>}>  $sources
+     * @param  list<array{role: string, content: string}>  $history
+     */
+    public function stream(string $question, array $sources, string $mode, bool $allowExternalLegal, array $history = []): \Generator
+    {
+        $answer = $this->answer($question, $sources, $mode, $allowExternalLegal, $history);
+        $length = mb_strlen($answer);
+        for ($offset = 0; $offset < $length; $offset += 48) {
+            yield mb_substr($answer, $offset, 48);
+        }
+    }
+
+    /** @param  list<array{role?: string, content?: string}>  $history */
+    private function withRecentContext(string $question, array $history): string
+    {
+        if (count($this->terms($question)) >= 3) {
+            return $question;
+        }
+        foreach (array_reverse($history) as $turn) {
+            if (! is_array($turn) || ($turn['role'] ?? '') !== 'user') {
+                continue;
+            }
+            $previous = trim((string) ($turn['content'] ?? ''));
+            if ($previous !== '') {
+                return $previous.' '.$question;
+            }
+        }
+
+        return $question;
     }
 
     /** @return list<string> */

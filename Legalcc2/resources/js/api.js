@@ -24,14 +24,7 @@ export async function request(path, options = {}) {
 	});
 	const response = await fetch(`${apiBase}${path}`, { ...options, headers });
 	if (response.status === 401 && apiMode !== 'demo') { clearSession(); showAuth(true); }
-	if (!response.ok) {
-		let detail = '';
-		try {
-			const body = await response.json();
-			detail = typeof body?.message === 'string' ? body.message : '';
-		} catch { /* respuesta sin JSON */ }
-		throw new Error(detail || `API ${response.status}`);
-	}
+	if (!response.ok) throw new Error(await errorDetail(response));
 	return response.status === 204 ? null : response.json();
 }
 export async function webRequest(path, options = {}) {
@@ -44,8 +37,62 @@ export async function webRequest(path, options = {}) {
 	});
 	const response = await fetch(path, { credentials: 'same-origin', ...options, headers });
 	if (response.status === 401 && apiMode !== 'demo') { clearSession(); showAuth(true); }
-	if (!response.ok) throw new Error(`WEB ${response.status}`);
+	if (!response.ok) throw new Error(await errorDetail(response));
 	return response.status === 204 ? null : response.json();
+}
+async function errorDetail(response) {
+	let detail = '';
+	try {
+		const body = await response.json();
+		if (body?.errors && typeof body.errors === 'object') {
+			const first = Object.values(body.errors).flat().find((item) => typeof item === 'string' && item.trim());
+			if (first) detail = first;
+		}
+		if (!detail && typeof body?.message === 'string') detail = body.message;
+	} catch { /* respuesta sin JSON */ }
+	return detail || `API ${response.status}`;
+}
+export async function streamRequest(path, body, onToken) {
+	const headers = apiHeaders({ 'Content-Type': 'application/json', Accept: 'text/event-stream' });
+	const response = await fetch(`${apiBase}${path}`, { method: 'POST', headers, body: JSON.stringify(body) });
+	if (response.status === 401 && apiMode !== 'demo') { clearSession(); showAuth(true); }
+	if (!response.ok) throw new Error(await errorDetail(response));
+	if (!response.body) throw new Error('El servidor no envió la respuesta.');
+	const reader = response.body.getReader();
+	const decoder = new TextDecoder();
+	let buffer = '';
+	let donePayload = null;
+	const consume = (block) => {
+		const lines = block.split('\n');
+		let event = 'message';
+		const data = [];
+		lines.forEach((line) => {
+			if (line.startsWith('event:')) event = line.slice(6).trim();
+			if (line.startsWith('data:')) data.push(line.slice(5).trim());
+		});
+		if (!data.length) return;
+		let payload = {};
+		try { payload = JSON.parse(data.join('\n')); } catch { return; }
+		if (event === 'token' && payload.text) onToken(String(payload.text));
+		if (event === 'error') throw new Error(payload.message || 'No se pudo completar la consulta.');
+		if (event === 'done') donePayload = payload;
+	};
+	while (true) {
+		const { value, done } = await reader.read();
+		if (done) break;
+		buffer += decoder.decode(value, { stream: true });
+		const parts = buffer.split('\n\n');
+		buffer = parts.pop() || '';
+		parts.forEach(consume);
+	}
+	buffer += decoder.decode();
+	if (buffer.trim()) consume(buffer);
+	return donePayload;
+}
+export async function loadConversations() {
+	if (apiMode === 'demo') return;
+	const payload = await request(`${paths.conversations}?perPage=20`);
+	state.conversations = payload.data || [];
 }
 const pageSize = 20;
 
@@ -229,6 +276,9 @@ export async function loadApiCollections() {
 	paintChrome();
 	if (state.selectedCaseId) {
 		await loadCaseDetail(state.selectedCaseId);
+	}
+	if (state.view === 'assistant') {
+		try { await loadConversations(); } catch { /* La lista se vuelve a pedir al abrir el asistente. */ }
 	}
 	render();
 }

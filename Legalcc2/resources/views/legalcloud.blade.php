@@ -356,7 +356,6 @@
     <form class="form-stack" data-upload-form>
         <label class="drop-zone"><i data-icon="upload"></i><strong>Selecciona un PDF</strong><small>PDF con texto · máximo 25 MB. El sistema extrae el texto y lo deja listo para consultar.</small><input type="file" name="file" accept=".pdf,application/pdf" required></label>
         <label>Expediente<select name="caseId" required data-case-select></select></label>
-        <label>Categoría<select name="categoryId" data-category-select><option value="">Sin categoría</option></select></label>
         <label>Título<input name="title" placeholder="Nombre del documento" required maxlength="200"></label>
         <div class="form-actions"><button class="button button-quiet" type="button" data-dismiss>Cancelar</button><button class="button button-primary" type="submit">Cargar documento <i data-icon="arrow-up"></i></button></div>
     </form>

@@ -26,17 +26,25 @@ class SuperAdminPanelTest extends TestCase
         ]);
     }
 
-    public function test_guest_is_redirected_to_superadmin_login(): void
+    public function test_guest_is_sent_home_and_the_platform_login_is_not_a_page(): void
     {
-        $this->get('/superadmin')->assertRedirect(route('superadmin.login'));
-    }
-
-    public function test_superadmin_can_login_and_see_dashboard(): void
-    {
+        $this->get('/superadmin')->assertRedirect('/');
+        $this->get('/superadmin/login')->assertRedirect('/');
         $this->post('/superadmin/login', [
             'email' => 'root@legalcloud.platform',
             'password' => 'SuperAdmin-2026!',
-        ])->assertRedirect(route('superadmin.dashboard'));
+        ])->assertMethodNotAllowed();
+    }
+
+    public function test_superadmin_signs_in_from_the_public_login_and_sees_the_dashboard(): void
+    {
+        $this->postJson('/api/v1/auth/iniciar-sesion', [
+            'email' => 'root@legalcloud.platform',
+            'password' => 'SuperAdmin-2026!',
+        ])->assertOk()
+            ->assertJsonPath('platform', true)
+            ->assertJsonPath('redirect', '/superadmin')
+            ->assertJsonMissingPath('accessToken');
 
         $this->get('/superadmin')
             ->assertOk()
@@ -48,11 +56,39 @@ class SuperAdminPanelTest extends TestCase
     {
         $this->admin->forceFill(['status' => 'suspended'])->save();
 
-        $this->post('/superadmin/login', [
+        $this->postJson('/api/v1/auth/iniciar-sesion', [
             'email' => 'root@legalcloud.platform',
             'password' => 'SuperAdmin-2026!',
-        ])->assertRedirect()
-            ->assertSessionHasErrors('email');
+        ])->assertUnauthorized();
+
+        $this->get('/superadmin')->assertRedirect('/');
+    }
+
+    public function test_a_tenant_account_never_opens_the_platform(): void
+    {
+        $organization = Organization::query()->create([
+            'name' => 'Estudio',
+            'slug' => 'estudio-plataforma',
+            'status' => 'active',
+            'plan' => 'pro',
+        ]);
+        User::queryWithoutTenant()->create([
+            'organization_id' => $organization->id,
+            'name' => 'Admin Estudio',
+            'email' => 'admin@estudio.test',
+            'password' => 'TenantAdmin-2026!',
+            'role' => 'administrator',
+            'status' => 'active',
+        ]);
+
+        $response = $this->postJson('/api/v1/auth/iniciar-sesion', [
+            'email' => 'admin@estudio.test',
+            'password' => 'TenantAdmin-2026!',
+        ])->assertOk();
+
+        $this->assertArrayNotHasKey('platform', $response->json());
+        $this->assertArrayNotHasKey('redirect', $response->json());
+        $this->get('/superadmin')->assertRedirect('/');
     }
 
     public function test_superadmin_can_create_tenant_with_administrator(): void

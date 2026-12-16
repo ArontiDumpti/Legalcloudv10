@@ -16,9 +16,7 @@ class EnsureSuperAdmin
         if ($admin === null || ! $admin->isActive()) {
             Auth::guard('superadmin')->logout();
 
-            return redirect()
-                ->route('superadmin.login')
-                ->withErrors(['email' => 'Debes iniciar sesión como super administrador.']);
+            return redirect('/');
         }
 
         return $next($request);

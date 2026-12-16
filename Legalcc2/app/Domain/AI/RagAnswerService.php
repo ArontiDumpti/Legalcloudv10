@@ -18,6 +18,7 @@ class RagAnswerService
 
     /**
      * @param  array{caseId?: string, documentIds?: list<string>}  $filters
+     * @param  list<array{role: string, content: string}>  $history
      * @return array{content: string, citations: list<array<string, mixed>>}
      */
     public function answer(
@@ -26,30 +27,89 @@ class RagAnswerService
         array $filters = [],
         string $mode = 'answer',
         bool $allowExternalLegal = false,
+        array $history = [],
     ): array {
-        $organizationId = app(TenantContext::class)->assertOrganization($organizationId);
-
-        // 4–6. Embedding + búsqueda semántica/híbrida + fragmentos relevantes.
-        $retrieved = $this->retrieve($question, $organizationId, $filters);
-
-        // 7. Filtro final: solo documentos autorizados del tenant y carpeta.
-        $sources = $this->onlyAuthorized($retrieved, $organizationId, $filters);
-        if ($sources === []) {
-            $empty = ! empty($filters['documentIds'])
-                ? 'Este documento todavía no tiene texto extraído. Extrae el texto antes de consultar al asistente.'
-                : 'No encontré fragmentos indexados y autorizados que permitan responder esta pregunta.';
-
-            return [
-                'content' => $empty,
-                'citations' => [],
-            ];
+        $built = $this->context($question, $organizationId, $filters);
+        if ($built['sources'] === []) {
+            return ['content' => $built['empty'], 'citations' => []];
         }
 
-        // 8–9. LLM fundamentado en lo recuperado (conocimiento externo solo si se pidió).
         return [
-            'content' => $this->llm->answer($question, $sources, $mode, $allowExternalLegal),
-            'citations' => array_map(fn (array $source) => $source['citation'], $sources),
+            'content' => $this->llm->answer($question, $built['sources'], $mode, $allowExternalLegal, $this->safeHistory($history)),
+            'citations' => array_map(fn (array $source) => $source['citation'], $built['sources']),
         ];
+    }
+
+    /**
+     * @param  array{caseId?: string, documentIds?: list<string>}  $filters
+     * @param  list<array{role: string, content: string}>  $history
+     * @return \Generator<string, mixed, mixed, list<array<string, mixed>>>
+     */
+    public function stream(
+        string $question,
+        string $organizationId,
+        array $filters = [],
+        string $mode = 'answer',
+        bool $allowExternalLegal = false,
+        array $history = [],
+    ): \Generator {
+        $built = $this->context($question, $organizationId, $filters);
+        if ($built['sources'] === []) {
+            yield $built['empty'];
+
+            return [];
+        }
+
+        $history = $this->safeHistory($history);
+        if (method_exists($this->llm, 'stream')) {
+            yield from $this->llm->stream($question, $built['sources'], $mode, $allowExternalLegal, $history);
+        } else {
+            yield $this->llm->answer($question, $built['sources'], $mode, $allowExternalLegal, $history);
+        }
+
+        return array_map(fn (array $source) => $source['citation'], $built['sources']);
+    }
+
+    /**
+     * @param  array{caseId?: string, documentIds?: list<string>}  $filters
+     * @return array{sources: list<array{content: string, citation: array<string, mixed>}>, empty: string}
+     */
+    private function context(string $question, string $organizationId, array $filters): array
+    {
+        $organizationId = app(TenantContext::class)->assertOrganization($organizationId);
+        $retrieved = $this->retrieve($question, $organizationId, $filters);
+        $sources = $this->onlyAuthorized($retrieved, $organizationId, $filters);
+
+        return [
+            'sources' => $sources,
+            'empty' => ! empty($filters['documentIds'])
+                ? 'Este documento todavía no tiene texto extraído. Extrae el texto antes de consultar al asistente.'
+                : 'No encontré fragmentos indexados y autorizados que permitan responder esta pregunta.',
+        ];
+    }
+
+    /**
+     * @param  list<array{role?: string, content?: string}>  $history
+     * @return list<array{role: string, content: string}>
+     */
+    private function safeHistory(array $history): array
+    {
+        $turns = [];
+        foreach ($history as $turn) {
+            if (! is_array($turn) || ! in_array($turn['role'] ?? '', ['user', 'assistant'], true)) {
+                continue;
+            }
+            $content = trim((string) ($turn['content'] ?? ''));
+            if ($content === '') {
+                continue;
+            }
+            $turns[] = ['role' => $turn['role'], 'content' => mb_substr($content, 0, 1500)];
+            if (count($turns) >= 8) {
+                break;
+            }
+        }
+
+        return $turns;
     }
 
     /**
@@ -147,7 +207,7 @@ class RagAnswerService
                     'documentId' => $document->id,
                     'versionId' => $version->id,
                     'title' => $document->title,
-                    'page' => null,
+                    'page' => $this->pageForExcerpt($organizationId, $version->id, $excerpt),
                     'excerpt' => $excerpt,
                     'relevance' => 1.0,
                 ],
@@ -329,9 +389,40 @@ class RagAnswerService
         ));
     }
 
+    private function pageForExcerpt(string $organizationId, string $versionId, string $excerpt): ?int
+    {
+        $chunks = DocumentChunk::query()
+            ->where('organization_id', $organizationId)
+            ->where('document_version_id', $versionId)
+            ->orderBy('chunk_index')
+            ->get();
+        $needle = mb_substr(trim($excerpt), 0, 120);
+        foreach ($chunks as $chunk) {
+            if ($needle !== '' && mb_stripos($chunk->content, $needle) !== false && $chunk->page) {
+                return (int) $chunk->page;
+            }
+        }
+        $pages = $chunks->pluck('page')->filter()->unique()->values();
+
+        return $pages->count() === 1 ? (int) $pages->first() : null;
+    }
+
     private function finalize(array $sources): array
     {
-        return collect($sources)->sortByDesc('score')->take(5)->values()->map(function (array $source, int $index): array {
+        $pagesByDocument = [];
+        foreach ($sources as $source) {
+            $documentId = (string) ($source['citation']['documentId'] ?? '');
+            $page = $source['citation']['page'] ?? null;
+            if ($documentId !== '' && $page) {
+                $pagesByDocument[$documentId][(string) $page] = $page;
+            }
+        }
+
+        return collect($sources)->sortByDesc('score')->take(5)->values()->map(function (array $source, int $index) use ($pagesByDocument): array {
+            $documentId = (string) ($source['citation']['documentId'] ?? '');
+            if (empty($source['citation']['page']) && isset($pagesByDocument[$documentId]) && count($pagesByDocument[$documentId]) === 1) {
+                $source['citation']['page'] = array_values($pagesByDocument[$documentId])[0];
+            }
             $source['citation']['reference'] = $index + 1;
             $source['citation']['relevance'] = round((float) ($source['score'] ?? $source['citation']['relevance'] ?? 0), 4);
             unset($source['score']);

@@ -23,6 +23,7 @@ class AssistantQueryPipeline
 
     /**
      * @param  list<string>|null  $documentIds
+     * @param  list<array{role: string, content: string}>  $history
      * @return array{content: string, citations: list<array<string, mixed>>, caseId: string, allowExternalLegal: bool}
      */
     public function run(
@@ -31,11 +32,79 @@ class AssistantQueryPipeline
         ?string $caseId,
         ?array $documentIds = null,
         string $mode = 'answer',
+        array $history = [],
     ): array {
-        // 1. Pregunta recibida (validada aguas arriba).
-        $question = trim($question);
+        [$question, $case, $filters, $allowExternalLegal] = $this->prepare($user, $question, $caseId, $documentIds);
+        if ($filters === null) {
+            return [
+                'content' => 'No hay documentos autorizados de ese expediente para responder la pregunta.',
+                'citations' => [],
+                'caseId' => $case->id,
+                'allowExternalLegal' => false,
+            ];
+        }
 
-        // 2. Tenant y permisos.
+        $result = $this->rag->answer(
+            $question,
+            app(TenantContext::class)->assertOrganization($user->organization_id),
+            $filters,
+            $mode,
+            $allowExternalLegal,
+            $history,
+        );
+
+        return [
+            'content' => $result['content'],
+            'citations' => $result['citations'],
+            'caseId' => $case->id,
+            'allowExternalLegal' => $allowExternalLegal,
+        ];
+    }
+
+    /**
+     * @param  list<string>|null  $documentIds
+     * @param  list<array{role: string, content: string}>  $history
+     * @return \Generator<string, mixed, mixed, array{citations: list<array<string, mixed>>, caseId: string}>
+     */
+    public function stream(
+        User $user,
+        string $question,
+        ?string $caseId,
+        ?array $documentIds = null,
+        string $mode = 'answer',
+        array $history = [],
+    ): \Generator {
+        [$question, $case, $filters, $allowExternalLegal] = $this->prepare($user, $question, $caseId, $documentIds);
+        if ($filters === null) {
+            yield 'No hay documentos autorizados de ese expediente para responder la pregunta.';
+
+            return ['citations' => [], 'caseId' => $case->id];
+        }
+
+        $tokens = $this->rag->stream(
+            $question,
+            app(TenantContext::class)->assertOrganization($user->organization_id),
+            $filters,
+            $mode,
+            $allowExternalLegal,
+            $history,
+        );
+        yield from $tokens;
+        $citations = $tokens->getReturn();
+
+        return [
+            'citations' => is_array($citations) ? $citations : [],
+            'caseId' => $case->id,
+        ];
+    }
+
+    /**
+     * @param  list<string>|null  $documentIds
+     * @return array{0: string, 1: LegalCase, 2: array<string, mixed>|null, 3: bool}
+     */
+    private function prepare(User $user, string $question, ?string $caseId, ?array $documentIds): array
+    {
+        $question = trim($question);
         if ($user->status !== 'active' || ! is_string($user->organization_id) || $user->organization_id === '') {
             throw ValidationException::withMessages([
                 'question' => 'Tu cuenta no tiene un espacio de trabajo activo para consultar.',
@@ -46,8 +115,6 @@ class AssistantQueryPipeline
                 'question' => 'No tienes permiso para usar el asistente.',
             ]);
         }
-
-        // 3. Expediente sobre el que consulta.
         if (! is_string($caseId) || $caseId === '') {
             throw ValidationException::withMessages([
                 'caseId' => 'Selecciona un expediente antes de consultar.',
@@ -66,34 +133,7 @@ class AssistantQueryPipeline
             'documentIds' => $documentIds,
         ], fn (mixed $value): bool => $value !== null));
 
-        if ($filters === null) {
-            return [
-                'content' => 'No hay documentos autorizados de ese expediente para responder la pregunta.',
-                'citations' => [],
-                'caseId' => $case->id,
-                'allowExternalLegal' => false,
-            ];
-        }
-
-        $allowExternalLegal = $this->requestsExternalLegalKnowledge($question);
-        $organizationId = app(TenantContext::class)->assertOrganization($user->organization_id);
-
-        // 4–9. Embedding, búsqueda semántica/híbrida, filtros y LLM.
-        $result = $this->rag->answer(
-            $question,
-            $organizationId,
-            $filters,
-            $mode,
-            $allowExternalLegal,
-        );
-
-        // 10. La respuesta ya incluye citations para mostrar fuentes.
-        return [
-            'content' => $result['content'],
-            'citations' => $result['citations'],
-            'caseId' => $case->id,
-            'allowExternalLegal' => $allowExternalLegal,
-        ];
+        return [$question, $case, $filters, $this->requestsExternalLegalKnowledge($question)];
     }
 
     private function requestsExternalLegalKnowledge(string $question): bool

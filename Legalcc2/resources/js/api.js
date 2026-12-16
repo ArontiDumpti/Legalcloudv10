@@ -142,17 +142,28 @@ export async function loadNotificationPage() {
 
 export async function loadCaseDetail(id) {
 	if (!id || apiMode === 'demo' || !readSession()?.accessToken) return;
-	const [caseResult, documentResult] = await Promise.all([
-		request(`${paths.cases}/${id}`),
-		request(`${paths.documents}?caseId=${encodeURIComponent(id)}&perPage=100`),
-	]);
-	const mapped = mapCase(caseResult.data || caseResult);
-	const index = cases.findIndex((item) => item.id === mapped.id);
-	if (index >= 0) cases[index] = { ...cases[index], ...mapped };
-	else cases.push(mapped);
-	state.caseDetail = mapped;
-	state.caseDocuments = (documentResult.data || []).map(mapDocument);
-	if (state.view === 'cases' && state.selectedCaseId === id) render();
+	if (state.caseDetail?.id !== id) state.caseLoading = true;
+	try {
+		const [caseResult, documentResult] = await Promise.all([
+			request(`${paths.cases}/${id}`),
+			request(`${paths.documents}?caseId=${encodeURIComponent(id)}&perPage=100`),
+		]);
+		if (state.selectedCaseId !== id) return;
+		const mapped = mapCase(caseResult.data || caseResult);
+		const index = cases.findIndex((item) => item.id === mapped.id);
+		if (index >= 0) cases[index] = { ...cases[index], ...mapped };
+		else cases.push(mapped);
+		state.caseDetail = mapped;
+		state.caseDocuments = (documentResult.data || []).map(mapDocument);
+		state.caseLoading = false;
+		if (state.view === 'cases' && state.selectedCaseId === id) render();
+	} catch {
+		if (state.selectedCaseId !== id) return;
+		state.caseDetail = null;
+		state.caseDocuments = null;
+		state.caseLoading = false;
+		if (state.view === 'cases') render();
+	}
 }
 
 export async function loadApiCollections() {
@@ -217,7 +228,7 @@ export async function loadApiCollections() {
 	await refreshUnreadCount();
 	paintChrome();
 	if (state.selectedCaseId) {
-		try { await loadCaseDetail(state.selectedCaseId); } catch { state.caseDetail = null; state.caseDocuments = []; }
+		await loadCaseDetail(state.selectedCaseId);
 	}
 	render();
 }

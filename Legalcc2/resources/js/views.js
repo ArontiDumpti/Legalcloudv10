@@ -72,14 +72,23 @@ export function dashboard() {
 }
 const caseStatusLabel = { draft: 'Borrador', open: 'Abierto', in_review: 'En revisión', closed: 'Cerrado', archived: 'Archivado' };
 function renderCaseDetail(caseId) {
+	const back = '<button class="button button-quiet" type="button" data-nav="cases">Volver a la lista</button>';
 	const item = state.caseDetail?.id === caseId ? state.caseDetail : (state.caseRows || []).find((entry) => entry.id === caseId) || cases.find((entry) => entry.id === caseId);
 	if (!item) {
-		content().innerHTML = `${heading('GESTIÓN DOCUMENTAL','Expediente','Ese expediente no está en la página actual o no tienes acceso.', '<button class="button button-quiet" type="button" data-nav="cases">Volver a la lista</button>')}<section class="panel"><div class="empty-state">Vuelve a la lista y ábrelo desde ahí.</div></section>`;
+		if (state.caseLoading) {
+			content().innerHTML = `${heading('GESTIÓN DOCUMENTAL','Expediente','Cargando el expediente.', back)}<section class="panel"><div class="empty-state">Cargando expediente…</div></section>`;
+			return;
+		}
+		content().innerHTML = `${heading('GESTIÓN DOCUMENTAL','Expediente','Ese expediente no está en la página actual o no tienes acceso.', back)}<section class="panel"><div class="empty-state">Vuelve a la lista y ábrelo desde ahí.</div></section>`;
 		return;
 	}
 	const matterName = caseMatters.find((matter) => matter.id === item.matter)?.name || 'Sin categoría';
-	const docs = state.caseDocuments || documents.filter((doc) => doc.caseId === caseId);
-	content().innerHTML = `${heading('GESTIÓN DOCUMENTAL', escapeHtml(item.title), escapeHtml(item.description || 'Documentos, estado y responsable de este expediente.'), '<button class="button button-quiet" type="button" data-nav="cases">Volver a la lista</button>')}<section class="panel case-detail"><p class="case-detail-meta"><span>${escapeHtml(item.reference || 'Sin referencia')}</span><span>${escapeHtml(matterName)}</span><span>${escapeHtml(caseStatusLabel[item.status] || item.status || 'Sin estado')}</span><span>${escapeHtml(item.owner || 'Equipo legal')}</span><span>${docs.length} documentos</span></p><div class="table-wrap"><table class="data-table"><thead><tr><th>Documento</th><th>Categoría</th><th>Estado</th><th>Fecha</th><th>Tamaño</th><th></th></tr></thead><tbody>${rows(docs)}</tbody></table></div></section>`;
+	const showingLoadedCase = state.caseDetail?.id === caseId;
+	const docs = showingLoadedCase ? (state.caseDocuments || []) : (state.caseLoading ? [] : documents.filter((doc) => doc.caseId === caseId));
+	const documentRows = state.caseLoading && !showingLoadedCase
+		? '<tr><td colspan="6"><div class="empty-state">Cargando documentos…</div></td></tr>'
+		: rows(docs);
+	content().innerHTML = `${heading('GESTIÓN DOCUMENTAL', escapeHtml(item.title), escapeHtml(item.description || 'Documentos, estado y responsable de este expediente.'), back)}<section class="panel case-detail"><p class="case-detail-meta"><span>${escapeHtml(item.reference || 'Sin referencia')}</span><span>${escapeHtml(matterName)}</span><span>${escapeHtml(caseStatusLabel[item.status] || item.status || 'Sin estado')}</span><span>${escapeHtml(item.owner || 'Equipo legal')}</span><span>${state.caseLoading && !showingLoadedCase ? '…' : docs.length} documentos</span></p><div class="table-wrap"><table class="data-table"><thead><tr><th>Documento</th><th>Categoría</th><th>Estado</th><th>Fecha</th><th>Tamaño</th><th></th></tr></thead><tbody>${documentRows}</tbody></table></div></section>`;
 }
 export function renderCases() {
 	if (state.selectedCaseId) return renderCaseDetail(state.selectedCaseId);

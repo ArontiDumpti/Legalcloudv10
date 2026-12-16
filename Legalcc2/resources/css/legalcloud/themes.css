@@ -113,6 +113,23 @@ html[data-theme='dark'] {
 	--line: #2f3b34;
 	--paper: #1c2420;
 	--canvas: #121816;
+	--link: color-mix(in srgb, var(--lime) 75%, white);
+	--success: color-mix(in srgb, var(--lime) 75%, white);
+	--success-bg: color-mix(in srgb, var(--lime) 22%, var(--paper));
+	--warning: color-mix(in srgb, #e8b86d 78%, white);
+	--warning-bg: color-mix(in srgb, #e8b86d 28%, var(--paper));
+	--danger: color-mix(in srgb, #e7a89c 78%, white);
+	--danger-bg: color-mix(in srgb, #e7a89c 24%, var(--paper));
+	--coral: color-mix(in srgb, #e7a89c 78%, white);
+	--coral-bg: color-mix(in srgb, #e7a89c 24%, var(--paper));
+	--amber: color-mix(in srgb, #e8b86d 78%, white);
+	--amber-bg: color-mix(in srgb, #e8b86d 28%, var(--paper));
+	--info: color-mix(in srgb, #9ec8e6 75%, white);
+	--info-bg: color-mix(in srgb, #9ec8e6 24%, var(--paper));
+	--tint: color-mix(in srgb, var(--lime) 28%, var(--paper));
+	--tint-strong: color-mix(in srgb, var(--lime) 42%, var(--paper));
+	--bar: color-mix(in srgb, var(--lime) 75%, white);
+	--bar-alt: color-mix(in srgb, var(--lime) 48%, white);
 	color-scheme: dark;
 }
 
@@ -155,6 +172,23 @@ html[data-theme='dark'][data-palette='cobre'] {
 		--line: #2f3b34;
 		--paper: #1c2420;
 		--canvas: #121816;
+		--link: color-mix(in srgb, var(--lime) 75%, white);
+		--success: color-mix(in srgb, var(--lime) 75%, white);
+		--success-bg: color-mix(in srgb, var(--lime) 22%, var(--paper));
+		--warning: color-mix(in srgb, #e8b86d 78%, white);
+		--warning-bg: color-mix(in srgb, #e8b86d 28%, var(--paper));
+		--danger: color-mix(in srgb, #e7a89c 78%, white);
+		--danger-bg: color-mix(in srgb, #e7a89c 24%, var(--paper));
+		--coral: color-mix(in srgb, #e7a89c 78%, white);
+		--coral-bg: color-mix(in srgb, #e7a89c 24%, var(--paper));
+		--amber: color-mix(in srgb, #e8b86d 78%, white);
+		--amber-bg: color-mix(in srgb, #e8b86d 28%, var(--paper));
+		--info: color-mix(in srgb, #9ec8e6 75%, white);
+		--info-bg: color-mix(in srgb, #9ec8e6 24%, var(--paper));
+		--tint: color-mix(in srgb, var(--lime) 28%, var(--paper));
+		--tint-strong: color-mix(in srgb, var(--lime) 42%, var(--paper));
+		--bar: color-mix(in srgb, var(--lime) 75%, white);
+		--bar-alt: color-mix(in srgb, var(--lime) 48%, white);
 		color-scheme: dark;
 	}
 

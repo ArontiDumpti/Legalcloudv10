@@ -77,15 +77,27 @@ function changeView(view, push = true, options = {}) {
 	}
 	if (push && viewPaths[view] && location.pathname !== viewPaths[view]) history.pushState({ view }, '', viewPaths[view]);
 	state.selectedCaseId = view === 'cases' ? caseIdFromPath() : '';
+	if (state.selectedCaseId) prepareCaseView(state.selectedCaseId);
+	else state.caseLoading = false;
 	if (state.paging[view] && !state.selectedCaseId && view !== 'search') state.paging[view].page = 1;
 	closeNavigation();
 	render();
 	reloadView(view);
 	window.scrollTo({ top: 0, behavior: 'smooth' });
 }
+function prepareCaseView(id) {
+	if (!id || apiMode === 'demo' || state.caseDetail?.id === id) {
+		state.caseLoading = false;
+		return;
+	}
+	state.caseDetail = null;
+	state.caseDocuments = null;
+	state.caseLoading = true;
+}
 function openCase(id) {
 	if (!id) return;
 	state.view = 'cases';
+	prepareCaseView(id);
 	state.selectedCaseId = id;
 	const path = `/expedientes/${id}`;
 	if (location.pathname !== path) history.pushState({ view: 'cases', caseId: id }, '', path);
@@ -482,6 +494,7 @@ window.addEventListener('scroll',closeDocumentMenu,true);
 window.addEventListener('resize',closeDocumentMenu);
 function applyInitialView() {
 	state.selectedCaseId = caseIdFromPath() || '';
+	if (state.selectedCaseId) prepareCaseView(state.selectedCaseId);
 	const initialView = viewFromPath(location.pathname) || document.documentElement.dataset.initialView;
 	if (viewNames[initialView] && allowedViews().includes(initialView)) { state.view = initialView; return; }
 	if (viewNames[initialView]) denyView();

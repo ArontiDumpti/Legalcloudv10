@@ -151,7 +151,7 @@
 .matter-bars { display: grid; gap: 12px; padding: 16px 20px 20px; }
 .matter-bar { display: grid; grid-template-columns: minmax(120px, 180px) 1fr auto; gap: 12px; align-items: center; color: var(--ink); font-size: 14px; }
 .matter-bar-track { height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; }
-.matter-bar-track span { display: block; height: 100%; border-radius: inherit; background: var(--forest); }
+.matter-bar-track span { display: block; height: 100%; border-radius: inherit; background: var(--bar); }
 
 .page-content:has([data-assistant-workspace]) {
 	display: flex;
@@ -876,4 +876,4 @@ dialog.modal {
 .matter-bars { display: grid; gap: 12px; padding: 16px 20px 20px; }
 .matter-bar { display: grid; grid-template-columns: minmax(120px, 180px) 1fr auto; gap: 12px; align-items: center; color: var(--ink); font-size: 14px; }
 .matter-bar-track { height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; }
-.matter-bar-track span { display: block; height: 100%; border-radius: inherit; background: var(--forest); }
+.matter-bar-track span { display: block; height: 100%; border-radius: inherit; background: var(--bar); }

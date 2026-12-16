@@ -100,6 +100,7 @@ export const state = {
     documentRows: null,
     caseDocuments: null,
     caseDetail: null,
+    caseLoading: false,
     searchMode: 'hybrid',
     searchCaseId: '',
     auditActor: '',

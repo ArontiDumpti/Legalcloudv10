@@ -72,7 +72,7 @@ class IndexDocumentEmbeddings implements ShouldQueue
             $job?->update(['status' => 'processing', 'progress' => 10, 'started_at' => now()]);
 
             try {
-                $version = DocumentVersion::query()->findOrFail($this->documentVersionId);
+                $version = DocumentVersion::query()->with('document')->findOrFail($this->documentVersionId);
                 $vectors->forgetVersion($version->id);
                 DocumentChunk::query()->where('document_version_id', $version->id)
                     ->orderBy('chunk_index')
@@ -81,7 +81,9 @@ class IndexDocumentEmbeddings implements ShouldQueue
                             $vectors->index($chunk);
                         }
                     });
-                $vectors->retainVersion($version->document_id, $version->id);
+                if ($version->id === $version->document->current_version_id) {
+                    $vectors->retainVersion($version->document_id, $version->id);
+                }
                 $job?->update(['status' => 'completed', 'progress' => 100, 'completed_at' => now()]);
             } catch (Throwable $exception) {
                 $job?->update([

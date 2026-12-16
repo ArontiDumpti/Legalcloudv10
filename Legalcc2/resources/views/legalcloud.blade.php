@@ -23,35 +23,52 @@
 <body>
 <div class="landing-gate" data-landing>
     <header class="landing-nav">
-        <a class="brand landing-brand" href="#inicio" aria-label="LegalCloud AI, inicio"><span class="brand-mark">lc<span>.</span></span><span class="brand-name">legalcloud<span>AI</span></span></a>
-        <nav class="landing-menu" aria-label="Portada">
-            <a href="#inicio">Inicio</a>
-            <a href="#caracteristicas">Características</a>
-            <a href="#beneficios">Beneficios</a>
-            <a href="#planes">Planes</a>
-        </nav>
-        <div class="landing-nav-actions">
-            <button class="landing-signup" type="button" data-open-register>Comenzar gratis</button>
-            <button class="landing-login" type="button" data-open-login><i data-icon="user"></i>Iniciar sesión</button>
+        <div class="landing-nav-bar">
+            <a class="brand landing-brand" href="#inicio" aria-label="LegalCloud AI, inicio"><span class="brand-mark">lc<span>.</span></span><span class="brand-name">legalcloud<span>AI</span></span></a>
+            <nav class="landing-menu" aria-label="Portada">
+                <a href="#inicio">Inicio</a>
+                <a href="#caracteristicas">Características</a>
+                <a href="#beneficios">Beneficios</a>
+                <a href="#planes">Planes</a>
+            </nav>
+            <div class="landing-nav-actions">
+                <button class="landing-login" type="button" data-open-login>Iniciar sesión</button>
+                <button class="landing-signup" type="button" data-open-register>Crear cuenta</button>
+            </div>
         </div>
     </header>
     <section class="landing-hero" id="inicio" aria-labelledby="landing-title">
         <div class="landing-hero-copy">
-            <h1 id="landing-title">LegalCloud <span>AI</span></h1>
-            <p class="landing-hero-lead">Gestiona organiza y encuentra tus documentos legales de forma inteligente en un solo espacio. Expedientes y archivos quedan juntos con su estado y su responsable. La búsqueda encuentra el documento que necesitas y el asistente te ayuda a consultarlo.</p>
+            <p class="landing-kicker">Gestión documental</p>
+            <h1 id="landing-title">El expediente, el archivo y la consulta en un solo espacio.</h1>
+            <p class="landing-hero-lead">Cada caso guarda sus documentos, su estado y su responsable. La búsqueda localiza el archivo y el asistente responde citando la página de la que sale la respuesta.</p>
             <div class="landing-cta">
-                <button class="landing-btn landing-btn-solid" type="button" data-open-login><i data-icon="rocket"></i>Comenzar ahora</button>
+                <button class="landing-btn landing-btn-solid" type="button" data-open-register>Crear cuenta</button>
+                <button class="landing-btn landing-btn-ghost" type="button" data-open-login>Iniciar sesión</button>
             </div>
         </div>
         <figure class="landing-hero-visual">
-            <img src="{{ asset('images/landing-scales.jpg') }}" alt="Balanza de la justicia sobre un escritorio, junto a libros y una planta." width="1280" height="720">
+            <div class="hero-app">
+                <aside class="hero-side">
+                    <p>Expedientes</p>
+                    <div class="hero-case is-on"><strong>181-2026</strong><small>Civil · Arrendamiento</small></div>
+                    <div class="hero-case"><strong>044-2026</strong><small>Laboral</small></div>
+                    <div class="hero-case"><strong>312-2025</strong><small>Familiar</small></div>
+                </aside>
+                <div class="hero-main">
+                    <header><span>contrato-arrendamiento.pdf</span><em>Indexado</em></header>
+                    <h2>Cláusula 4</h2>
+                    <p class="hero-excerpt">El plazo para contestar es de quince días hábiles contados desde la notificación.</p>
+                    <p class="hero-cite">Fuente · pág. 2</p>
+                </div>
+            </div>
         </figure>
     </section>
     <section class="landing-block" id="caracteristicas" aria-labelledby="caracteristicas-title">
         <div class="landing-block-head">
             <p class="landing-kicker is-badge"><i data-icon="grid"></i>Características</p>
-            <h2 id="caracteristicas-title">Cuatro piezas del espacio de trabajo</h2>
-            <p>Cada una cubre una parte del flujo, del archivo a la consulta.</p>
+            <h2 id="caracteristicas-title">Lo que cubre el espacio de trabajo</h2>
+            <p>Del archivo del expediente a la consulta, sin salir de la organización.</p>
         </div>
         <div class="feature-grid">
             <article class="feature-card">
@@ -126,7 +143,7 @@
                     <li><i data-icon="check"></i>Hasta 1 GB de almacenamiento</li>
                     <li><i data-icon="check"></i>Soporte por correo</li>
                 </ul>
-                <button class="landing-btn landing-btn-ghost" type="button" data-open-login>Iniciar sesión</button>
+                <button class="landing-btn landing-btn-ghost" type="button" data-open-register>Crear cuenta</button>
             </article>
             <article class="plan-card is-pro">
                 <span class="plan-badge">Pro</span>
@@ -217,9 +234,11 @@
         </form>
     </section>
     <footer class="landing-footer" id="contacto">
-        <a class="brand landing-brand" href="#inicio" aria-label="LegalCloud AI, inicio"><span class="brand-mark">lc<span>.</span></span><span class="brand-name">legalcloud<span>AI</span></span></a>
-        <p>Innovación y tecnología al servicio de la justicia</p>
-        <small>© 2026 LegalCloud AI.</small>
+        <div class="landing-footer-bar">
+            <a class="brand landing-brand" href="#inicio" aria-label="LegalCloud AI, inicio"><span class="brand-mark">lc<span>.</span></span><span class="brand-name">legalcloud<span>AI</span></span></a>
+            <p>Expedientes, archivos y consultas para equipos legales.</p>
+            <small>© 2026 LegalCloud AI.</small>
+        </div>
     </footer>
 </div>
 <div class="auth-gate" data-auth-gate hidden>
@@ -302,7 +321,7 @@
                 <span class="topbar-divider"></span><span class="today-label" data-today>Hoy</span>
             </div>
             <div class="notification-popover" data-notification-popover hidden>
-                <div class="popover-heading"><strong>Notificaciones</strong><span data-notification-count>0</span><button class="button button-quiet" type="button" data-nav="notifications">Ver todas</button></div>
+                <div class="popover-heading"><strong>Notificaciones</strong><span data-notification-count>0</span><button class="button button-quiet" type="button" data-notifications-read-all>Marcar todas</button><button class="button button-quiet" type="button" data-nav="notifications">Ver todas</button></div>
                 <div data-notification-list><div class="empty-state">No hay notificaciones.</div></div>
             </div>
         </header>
@@ -337,6 +356,7 @@
     <form class="form-stack" data-upload-form>
         <label class="drop-zone"><i data-icon="upload"></i><strong>Selecciona un PDF</strong><small>PDF con texto · máximo 25 MB. El sistema extrae el texto y lo deja listo para consultar.</small><input type="file" name="file" accept=".pdf,application/pdf" required></label>
         <label>Expediente<select name="caseId" required data-case-select></select></label>
+        <label>Categoría<select name="categoryId" data-category-select><option value="">Sin categoría</option></select></label>
         <label>Título<input name="title" placeholder="Nombre del documento" required maxlength="200"></label>
         <div class="form-actions"><button class="button button-quiet" type="button" data-dismiss>Cancelar</button><button class="button button-primary" type="submit">Cargar documento <i data-icon="arrow-up"></i></button></div>
     </form>

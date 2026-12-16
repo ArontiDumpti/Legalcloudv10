@@ -47,6 +47,28 @@ class VectorIndexServiceTenantTest extends TestCase
         $this->addToAssertionCount(1);
     }
 
+    public function test_retain_version_deletes_other_versions_of_the_same_document_only(): void
+    {
+        config(['legalcloud.vector.enabled' => true, 'legalcloud.vector.connection' => 'vector']);
+        app(TenantContext::class)->boot('org-tenant-a');
+
+        $connection = Mockery::mock();
+        $connection->shouldReceive('delete')
+            ->once()
+            ->withArgs(function (string $sql, array $bindings): bool {
+                return str_contains($sql, 'organization_id = ?')
+                    && str_contains($sql, 'document_id = ?')
+                    && str_contains($sql, 'document_version_id <> ?')
+                    && $bindings === ['org-tenant-a', 'document-1', 'version-2'];
+            })
+            ->andReturn(1);
+
+        DB::shouldReceive('connection')->once()->with('vector')->andReturn($connection);
+
+        app(VectorIndexService::class)->retainVersion('document-1', 'version-2');
+        $this->addToAssertionCount(1);
+    }
+
     public function test_search_rejects_organization_id_that_does_not_match_tenant_context(): void
     {
         config(['legalcloud.vector.enabled' => true]);

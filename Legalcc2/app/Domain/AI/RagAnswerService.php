@@ -171,14 +171,17 @@ class RagAnswerService
             'declar', 'contradic', 'cronolog', 'apelaci', 'recurso', 'fundament',
             'diligenc', 'pendiente', 'articul', 'código', 'codigo', 'ley',
         ]);
-        if ((bool) preg_match('/imputad|agraviad|partes|investigad|v[ií]ctima/iu', $question)) {
+        if ((bool) preg_match('/imputad|agraviad|investigad|v[ií]ctima/iu', $question)) {
             $terms = $terms->merge(['imputado', 'agraviado', 'investigado', 'víctima'])->unique()->values();
+        }
+        if ((bool) preg_match('/partes?|contrat|arrend|demand/iu', $question)) {
+            $terms = $terms->merge(['parte', 'contratante', 'arrendador', 'arrendatario', 'demandante', 'demandado', 'cláusula'])->unique()->values();
         }
         if ((bool) preg_match('/decisi|disposici|resuelve/iu', $question)) {
             $terms = $terms->merge(['disposición', 'decisión', 'primera', 'segunda', 'tercera'])->unique()->values();
         }
-        if ((bool) preg_match('/resumen|carpeta\s+fiscal/iu', $question)) {
-            $terms = $terms->merge(['hecho', 'imputado', 'agraviado', 'disposición', 'fiscal'])->unique()->values();
+        if ((bool) preg_match('/resumen|expediente|carpeta/iu', $question)) {
+            $terms = $terms->merge(['hecho', 'parte', 'antecedente', 'cláusula', 'imputado', 'agraviado'])->unique()->values();
         }
         if ((bool) preg_match('/convicci[oó]n|pruebas?/iu', $question)) {
             $terms = $terms->merge(['elemento', 'convicción', 'prueba', 'indicio'])->unique()->values();

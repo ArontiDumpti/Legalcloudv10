@@ -1,5 +1,5 @@
-import { loadApiCollections, request, webRequest } from './api';
-import { paths, viewFromPath, viewPaths } from './endpoints';
+import { loadApiCollections, loadAuditPage, loadCaseDetail, loadCasePage, loadDocumentPage, loadNotificationPage, readPage, request, webRequest } from './api';
+import { caseIdFromPath, paths, viewFromPath, viewPaths } from './endpoints';
 import { closeNavigation, paintChrome, showGate, showLanding, toast } from './chrome';
 import { closeDocumentMenu, findDocument, openDocumentMenu, runDocumentAction } from './documents';
 import { drawIcons } from './icons';
@@ -30,18 +30,76 @@ function denyView() {
 	closeNavigation();
 	render();
 }
-function changeView(view, push = true) {
+let listReloadTimer;
+async function runSearch(page = 1) {
+	if (state.query.trim().length < 2) {
+		state.searchHits = [];
+		state.paging.search = { page: 1, lastPage: 1, total: 0 };
+		toast('Escribe al menos dos caracteres.');
+		render();
+		return;
+	}
+	const body = { query: state.query, mode: state.searchMode || 'hybrid', page, perPage: 20 };
+	if (state.categoryFilter && state.categoryFilter !== 'all') body.categoryId = state.categoryFilter;
+	if (state.searchCaseId) body.caseId = state.searchCaseId;
+	const response = await request(paths.searchApi, { method: 'POST', body: JSON.stringify(body) });
+	state.searchHits = (response.data || []).map((hit) => ({
+		...hit.document,
+		caseName: cases.find((item) => item.id === hit.document?.caseId)?.title,
+		excerpt: hit.excerpt,
+		page: hit.page,
+		score: hit.score,
+		match: hit.match,
+		highlights: hit.highlights || [],
+	}));
+	state.paging.search = readPage(response, page);
+	render();
+}
+function reloadView(view) {
+	if (apiMode === 'demo') return;
+	if (view === 'cases' && state.selectedCaseId) return loadCaseDetail(state.selectedCaseId);
+	if (view === 'cases') return loadCasePage();
+	if (view === 'documents') return loadDocumentPage();
+	if (view === 'audit') return loadAuditPage();
+	if (view === 'notifications') return loadNotificationPage();
+}
+function changeView(view, push = true, options = {}) {
 	if (!viewNames[view] || !allowedViews().includes(view)) {
 		if (viewNames[view]) denyView();
 		return;
 	}
-	state.view = view; state.query = ''; state.filter = 'all'; state.matterFilter = 'all'; state.categoryFilter = 'all'; state.searchHits = null;
+	state.view = view;
+	if (!options.keepFilters) {
+		state.filter = 'all';
+		state.matterFilter = 'all';
+		if (view !== 'search' && view !== 'documents') state.categoryFilter = 'all';
+		if (view !== 'search') { state.query = ''; state.searchHits = null; }
+	}
 	if (push && viewPaths[view] && location.pathname !== viewPaths[view]) history.pushState({ view }, '', viewPaths[view]);
+	state.selectedCaseId = view === 'cases' ? caseIdFromPath() : '';
+	if (state.paging[view] && !state.selectedCaseId && view !== 'search') state.paging[view].page = 1;
 	closeNavigation();
-	render(); window.scrollTo({ top: 0, behavior: 'smooth' });
+	render();
+	reloadView(view);
+	window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+function openCase(id) {
+	if (!id) return;
+	state.view = 'cases';
+	state.selectedCaseId = id;
+	const path = `/expedientes/${id}`;
+	if (location.pathname !== path) history.pushState({ view: 'cases', caseId: id }, '', path);
+	closeNavigation();
+	render();
+	if (apiMode !== 'demo') loadCaseDetail(id);
+	window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 function openDialog(id) {
-	if (id === 'upload-modal') document.querySelector('[data-case-select]').innerHTML = cases.map((item)=>`<option value="${escapeHtml(item.id)}">${escapeHtml(item.reference)} · ${escapeHtml(item.title)}</option>`).join('');
+	if (id === 'upload-modal') {
+		document.querySelector('[data-case-select]').innerHTML = cases.map((item)=>`<option value="${escapeHtml(item.id)}">${escapeHtml(item.reference)} · ${escapeHtml(item.title)}</option>`).join('');
+		const categorySelect = document.querySelector('[data-category-select]');
+		if (categorySelect) categorySelect.innerHTML = `<option value="">Sin categoría</option>${categories.map((item)=>`<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join('')}`;
+	}
 	document.getElementById(id).showModal(); drawIcons(document.getElementById(id));
 }
 function scrollAssistantChat() {
@@ -74,7 +132,7 @@ function exportAssistantAnswer(index) {
 	if (!message || message.role !== 'assistant' || !message.text) return;
 	const selectedCase = cases.find((item) => item.id === state.assistantCaseId);
 	const blob = new Blob([
-		`Análisis de carpeta fiscal\n${selectedCase?.reference || ''} · ${selectedCase?.title || ''}\n\n${message.text}\n`,
+		`Análisis del expediente\n${selectedCase?.reference || ''} · ${selectedCase?.title || ''}\n\n${message.text}\n`,
 	], { type: 'text/plain;charset=utf-8' });
 	const url = URL.createObjectURL(blob);
 	const link = document.createElement('a');
@@ -111,8 +169,8 @@ async function ask(question) {
 			}
 			const answer = await request(paths.messages(state.conversationId), { method: 'POST', body: JSON.stringify({ question: clean, caseId: state.assistantCaseId, documentIds: [state.assistantDocumentId] }) });
 			const citations = (Array.isArray(answer.citations) ? answer.citations : [])
-				.filter((item) => String(item.excerpt || '').trim() !== '')
-				.map((item) => ({ title: item.title || selectedDocument?.title || 'Documento', detail: String(item.excerpt || '').trim() }));
+				.filter((item) => String(item.excerpt || item.title || '').trim() !== '')
+				.map((item) => ({ title: item.title || selectedDocument?.title || 'Documento', page: item.page ?? null, detail: String(item.excerpt || '').trim() }));
 			state.chat[state.chat.length-1] = { role:'assistant', text:answer.content, citations, status: 'completed' };
 		} catch {
 			state.chat[state.chat.length-1] = { role:'assistant', text:'La consulta no pudo completarse. Verifica que el documento tenga texto extraído.', status: 'failed' };
@@ -122,18 +180,26 @@ async function ask(question) {
 		scrollAssistantChat();
 		return;
 	}
-	const demoText = /imputad|agraviad|partes/i.test(clean)
+	const demoText = /parte|contrat|arrend|demand/i.test(clean)
+		? 'Según el texto extraído del documento:\nParte: Ana López\nContraparte: Luis Pérez'
+		: /imputad|agraviad/i.test(clean)
 		? 'Según el texto extraído del documento:\nImputado: Juan Pérez Rojas\nAgraviado: María Elena Quispe'
-		: /decisi|disposici|resumen/i.test(clean)
-			? 'Decisión final:\n\nPrimera disposición: Tener por formulada la denuncia y continuar la investigación.\n\nSegunda disposición: Notificar a las partes.\n\nTercera disposición: Archivar copias en el expediente.'
+		: /resumen/i.test(clean)
+			? 'Resumen del expediente:\n\nEl documento identifica a las partes, el plazo y la cláusula que se consulta.'
+		: /decisi|disposici/i.test(clean)
+			? 'Decisión:\n\nPrimera: Tener por presentado el escrito.\n\nSegunda: Notificar a las partes.\n\nTercera: Archivar copia en el expediente.'
 			: 'En el modo de demostración el asistente responde con un ejemplo. En la API lee el texto extraído del documento que elijas.';
-	const demoQuote = /imputad|agraviad|partes/i.test(clean)
+	const demoQuote = /parte|contrat|arrend|demand/i.test(clean)
+		? 'Parte: Ana López\n\nContraparte: Luis Pérez'
+		: /imputad|agraviad/i.test(clean)
 		? 'Imputado: Juan Pérez Rojas\n\nAgraviado: María Elena Quispe'
-		: /decisi|disposici|resumen/i.test(clean)
-			? 'PRIMERA DISPOSICIÓN: Tener por formulada la denuncia y continuar la investigación.\n\nSEGUNDA DISPOSICIÓN: Notificar a las partes.\n\nTERCERA DISPOSICIÓN: Archivar copias en el expediente.'
+		: /resumen/i.test(clean)
+			? 'El plazo para contestar es de quince días hábiles contados desde la notificación.'
+		: /decisi|disposici/i.test(clean)
+			? 'PRIMERA: Tener por presentado el escrito.\n\nSEGUNDA: Notificar a las partes.\n\nTERCERA: Archivar copia en el expediente.'
 			: 'Fragmento de ejemplo del texto extraído.';
 	window.setTimeout(()=>{
-		state.chat[state.chat.length-1]={role:'assistant',text:demoText,citation:{title:selectedDocument?.title || 'Documento de ejemplo',detail:demoQuote},status:'completed'};
+		state.chat[state.chat.length-1]={role:'assistant',text:demoText,citation:{title:selectedDocument?.title || 'Documento de ejemplo',page:2,detail:demoQuote},status:'completed'};
 		state.assistantBusy=false;
 		render();
 		scrollAssistantChat();
@@ -145,7 +211,10 @@ document.addEventListener('click',async(event)=>{
 	const documentAction=event.target.closest('[data-document-action]');
 	if(documentAction){const {documentAction:action,documentId,versionId}=documentAction.dataset;closeDocumentMenu();await runDocumentAction(action,documentId,versionId);return;}
 	if(!event.target.closest('[data-document-menu-panel]'))closeDocumentMenu();
-	const matterJump=event.target.closest('[data-matter-jump]');if(matterJump){changeView('cases');state.matterFilter=matterJump.dataset.matterJump||'all';render();return;}
+	const matterJump=event.target.closest('[data-matter-jump]');if(matterJump){state.matterFilter=matterJump.dataset.matterJump||'all';state.paging.cases.page=1;changeView('cases', true, { keepFilters: true });return;}
+	const openCaseButton=event.target.closest('[data-open-case]');if(openCaseButton){openCase(openCaseButton.dataset.openCase);return;}
+	const searchOpen=event.target.closest('[data-search-open]');if(searchOpen?.dataset.searchOpen){const id=searchOpen.dataset.searchOpen;closeDocumentMenu();if(!documents.some((doc)=>doc.id===id)){const hit=(state.searchHits||[]).find((item)=>item.id===id);if(hit)documents.push(hit);else if(apiMode!=='demo'){try{const payload=await request(paths.document(id));if(payload.data)documents.push(payload.data);}catch{return toast('No se pudo abrir el documento.');}}}runDocumentAction('text', id);return;}
+	const pagerButton=event.target.closest('[data-page-key]');if(pagerButton && !pagerButton.disabled){const key=pagerButton.dataset.pageKey;const meta=state.paging[key];if(!meta)return;const next=pagerButton.dataset.pageDir==='next'?meta.page+1:meta.page-1;if(next<1||next>meta.lastPage)return;state.paging[key].page=next;if(key==='search')return runSearch(next);if(key==='cases')return loadCasePage();if(key==='documents')return loadDocumentPage();if(key==='audit')return loadAuditPage();if(key==='notifications')return loadNotificationPage();return;}
 	const nav=event.target.closest('[data-nav]');if(nav)return changeView(nav.dataset.nav);
 	const action=event.target.closest('[data-action]')?.dataset.action;
 	if(action==='delete-case'){const button=event.target.closest('[data-action="delete-case"]');if(!can('cases.write'))return toast('Tu rol puede consultar expedientes, no eliminarlos.');if(apiMode==='demo')return toast('En el modo de demostración los expedientes son de ejemplo.');const dialog=document.getElementById('delete-case-modal');dialog.dataset.caseId=button.dataset.caseId;dialog.querySelector('[data-delete-case-name]').textContent=button.dataset.caseTitle||'este expediente';const phrase=dialog.querySelector('[data-delete-case-phrase]');phrase.value='';dialog.querySelector('[data-delete-case-submit]').disabled=true;dialog.showModal();drawIcons(dialog);phrase.focus();return;}
@@ -163,7 +232,9 @@ document.addEventListener('click',async(event)=>{
 	if(event.target.closest('[data-scrim]')){document.querySelector('#sidebar').classList.remove('is-open');document.querySelector('[data-scrim]').classList.remove('is-visible');}
 	if(event.target.closest('[data-notifications]')){const pop=document.querySelector('[data-notification-popover]');pop.hidden=!pop.hidden;}
 	const readNotification=event.target.closest('[data-notification-read]');
-	if(readNotification){if(apiMode!=='demo'){try{await request(paths.notificationRead(readNotification.dataset.notificationRead),{method:'POST'});await loadApiCollections();}catch{toast('No se pudo marcar la notificación.');}}return;}
+	if(readNotification){if(apiMode!=='demo'){try{await request(paths.notificationRead(readNotification.dataset.notificationRead),{method:'POST'});await loadNotificationPage();}catch{toast('No se pudo marcar la notificación.');}}return;}
+	if(event.target.closest('[data-notifications-read-all]')){if(apiMode==='demo')return toast('En el modo de demostración los avisos son de ejemplo.');try{await request(paths.notificationReadAll,{method:'POST'});await loadNotificationPage();toast('Notificaciones marcadas como leídas.');}catch{toast('No se pudieron marcar las notificaciones.');}return;}
+	const unreadToggle=event.target.closest('[data-notifications-unread]');if(unreadToggle){state.notificationUnread=unreadToggle.dataset.notificationsUnread==='1';state.paging.notifications.page=1;if(apiMode!=='demo')return loadNotificationPage();render();return;}
 	const settingsSection=event.target.closest('button[data-settings-section]');
 	if(settingsSection){state.settingsSection=settingsSection.dataset.settingsSection;state.view='settings';const next=state.settingsSection==='password'?'/settings/password':state.settingsSection==='appearance'?'/settings/appearance':'/settings/profile';if(location.pathname!==next)history.pushState({view:'settings'},'',next);render();return;}
 	const paletteChoice=event.target.closest('[data-palette-choice]');
@@ -263,12 +334,12 @@ document.addEventListener('click',async(event)=>{
 	document.addEventListener('pointercancel',endResize);
 })();
 document.addEventListener('input',(event)=>{
-	if(event.target.matches('[data-list-search]')){state.query=event.target.value;const position=event.target.selectionStart;render();const input=content().querySelector('[data-list-search]');input?.focus();input?.setSelectionRange(position,position);}
+	if(event.target.matches('[data-list-search]')){state.query=event.target.value;const position=event.target.selectionStart;const restore=()=>{const input=content().querySelector('[data-list-search]');input?.focus();input?.setSelectionRange(position,position);};if(apiMode==='demo'||state.selectedCaseId){render();restore();return;}clearTimeout(listReloadTimer);listReloadTimer=setTimeout(async()=>{if(state.paging[state.view])state.paging[state.view].page=1;if(state.view==='cases')await loadCasePage();if(state.view==='documents')await loadDocumentPage();restore();},280);}
 	if(event.target.matches('[data-upload-form] input[type=file]')){const file=event.target.files[0];const title=document.querySelector('[data-upload-form] [name=title]');if(file&&!title.value)title.value=file.name.replace(/\.[^.]+$/,'');}
 });
 document.addEventListener('change',(event)=>{
-	if(event.target.matches('[data-status-filter]')){state.filter=event.target.value;window.requestAnimationFrame(()=>render());return;}
-	if(event.target.matches('[data-matter-filter]')){state.matterFilter=event.target.value;window.requestAnimationFrame(()=>render());return;}
+	if(event.target.matches('[data-status-filter]')){state.filter=event.target.value;if(apiMode!=='demo'&&(state.view==='cases'||state.view==='documents')){state.paging[state.view].page=1;return state.view==='cases'?loadCasePage():loadDocumentPage();}window.requestAnimationFrame(()=>render());return;}
+	if(event.target.matches('[data-matter-filter]')){state.matterFilter=event.target.value;if(apiMode!=='demo'&&state.view==='cases'){state.paging.cases.page=1;return loadCasePage();}window.requestAnimationFrame(()=>render());return;}
 	if(event.target.matches('[data-case-matter]')){
 		const select=event.target;const id=select.dataset.caseMatter;const matter=select.value;const item=cases.find((entry)=>entry.id===id);
 		if(!can('cases.write')||!item||!matter||item.matter===matter){if(item)select.value=item.matter||'';return;}
@@ -279,7 +350,7 @@ document.addEventListener('change',(event)=>{
 			.catch(()=>{item.matter=previous||null;select.value=previous;toast('No se pudo cambiar la categoría.');})
 			.finally(()=>{select.disabled=false;});
 	}
-	if(event.target.matches('[data-category-filter]')){state.categoryFilter=event.target.value;window.requestAnimationFrame(()=>render());return;}
+	if(event.target.matches('[data-category-filter]')){state.categoryFilter=event.target.value;if(apiMode!=='demo'&&state.view==='documents'){state.paging.documents.page=1;return loadDocumentPage();}window.requestAnimationFrame(()=>render());return;}
 	if(event.target.matches('[data-case-status]')){
 		const select=event.target;const id=select.dataset.caseStatus;const status=select.value;const item=cases.find((entry)=>entry.id===id);
 		if(!can('cases.write')||!item||item.status===status)return;
@@ -376,13 +447,12 @@ document.addEventListener('submit',async(event)=>{
 		const related=cases.find((item)=>item.id===data.get('caseId'));documents.unshift({id:`doc-${Date.now()}`,title:data.get('title'),caseId:data.get('caseId'),caseName:related?.title||'Expediente',type:file.name.split('.').pop().toUpperCase(),status:'processing',date:'Ahora',size:`${Math.max(1,Math.round(file.size/1024))} KB`,owner:'Mariana García'});form.closest('dialog').close();form.reset();toast('Documento cargado. El OCR comenzará en breve.');if(['documents','dashboard'].includes(state.view))render();
 	}
 	if(event.target.matches('[data-search-form]')){
-		event.preventDefault();const formData=new FormData(event.target);state.query=formData.get('query')||'';state.categoryFilter=formData.get('categoryId')||'all';state.searchHits=null;
-		if(apiMode!=='demo')try{
-			const body={query:state.query,mode:'hybrid'};if(formData.get('categoryId'))body.categoryId=formData.get('categoryId');
-			const response=await request(paths.searchApi,{method:'POST',body:JSON.stringify(body)});
-			state.searchHits=(response.data||[]).map((hit)=>({...hit.document,caseName:cases.find((item)=>item.id===hit.document?.caseId)?.title,excerpt:hit.excerpt,page:hit.page,score:hit.score,match:hit.match,highlights:hit.highlights||[]}));
-		}catch{state.searchHits=[];toast('No se pudo completar la búsqueda. Revisa el servicio de indexación.');}
-		render();
+		event.preventDefault();const formData=new FormData(event.target);state.query=formData.get('query')||'';state.categoryFilter=formData.get('categoryId')||'all';state.searchCaseId=formData.get('caseId')||'';state.searchMode=formData.get('mode')||'hybrid';state.searchHits=null;
+		if(apiMode!=='demo'){try{await runSearch(1);}catch{state.searchHits=[];state.paging.search={page:1,lastPage:1,total:0};toast('No se pudo completar la búsqueda. Revisa el servicio de indexación.');render();}}
+		else{const needle=state.query.trim().toLowerCase();state.searchHits=documents.filter((doc)=>`${doc.title} ${doc.caseName||''}`.toLowerCase().includes(needle)).map((doc)=>({...doc,match:'exact',excerpt:doc.title}));state.paging.search={page:1,lastPage:1,total:state.searchHits.length};render();}
+	}
+	if(event.target.matches('[data-audit-filters]')){
+		event.preventDefault();const data=new FormData(event.target);state.auditActor=data.get('actorId')||'';state.auditResource=data.get('resourceType')||'';state.auditFrom=data.get('from')||'';state.auditTo=data.get('to')||'';state.paging.audit.page=1;loadAuditPage();
 	}
 	if(event.target.matches('[data-assistant-case-search]')){event.preventDefault();state.assistantCaseQuery=new FormData(event.target).get('caseQuery')||'';render();return;}
 	if(event.target.matches('[data-assistant-document-search]')){event.preventDefault();state.assistantDocumentQuery=new FormData(event.target).get('documentQuery')||'';render();return;}
@@ -411,6 +481,7 @@ document.addEventListener('keydown',(event)=>{if(event.key==='Escape'){document.
 window.addEventListener('scroll',closeDocumentMenu,true);
 window.addEventListener('resize',closeDocumentMenu);
 function applyInitialView() {
+	state.selectedCaseId = caseIdFromPath() || '';
 	const initialView = viewFromPath(location.pathname) || document.documentElement.dataset.initialView;
 	if (viewNames[initialView] && allowedViews().includes(initialView)) { state.view = initialView; return; }
 	if (viewNames[initialView]) denyView();

@@ -1,0 +1,115 @@
+services:
+  app:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      APP_ENV: local
+      APP_DEBUG: "true"
+      APP_KEY: base64:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+      APP_URL: http://localhost:8000
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_DATABASE: legalcloud
+      DB_USERNAME: legalcloud
+      DB_PASSWORD: legalcloud
+      QUEUE_CONNECTION: database
+      CACHE_STORE: database
+      SESSION_DRIVER: database
+      LEGALCLOUD_DOCUMENT_DISK: s3
+      AWS_ACCESS_KEY_ID: legalcloud
+      AWS_SECRET_ACCESS_KEY: legalcloud-minio
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_BUCKET: legalcloud
+      AWS_ENDPOINT: http://minio:9000
+      AWS_USE_PATH_STYLE_ENDPOINT: "true"
+      VECTOR_DB_HOST: vector
+    depends_on:
+      mysql:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+
+  worker:
+    build: .
+    environment:
+      APP_ENV: local
+      APP_KEY: base64:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_DATABASE: legalcloud
+      DB_USERNAME: legalcloud
+      DB_PASSWORD: legalcloud
+      QUEUE_CONNECTION: database
+      LEGALCLOUD_MIGRATE: "0"
+      LEGALCLOUD_DOCUMENT_DISK: s3
+      AWS_ACCESS_KEY_ID: legalcloud
+      AWS_SECRET_ACCESS_KEY: legalcloud-minio
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_BUCKET: legalcloud
+      AWS_ENDPOINT: http://minio:9000
+      AWS_USE_PATH_STYLE_ENDPOINT: "true"
+    command: ["php", "artisan", "queue:work", "--queue=default,document-processing", "--sleep=1", "--tries=2"]
+    depends_on:
+      app:
+        condition: service_started
+      mysql:
+        condition: service_healthy
+
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: legalcloud
+      MYSQL_USER: legalcloud
+      MYSQL_PASSWORD: legalcloud
+      MYSQL_ROOT_PASSWORD: legalcloud
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-plegalcloud"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: legalcloud
+      MINIO_ROOT_PASSWORD: legalcloud-minio
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio-data:/data
+
+  minio-init:
+    image: minio/mc:latest
+    depends_on:
+      - minio
+    entrypoint: >
+      /bin/sh -c "
+      until mc alias set local http://minio:9000 legalcloud legalcloud-minio; do sleep 1; done;
+      mc mb -p local/legalcloud || true;
+      "
+
+  vector:
+    image: pgvector/pgvector:pg16
+    profiles: ["vector"]
+    environment:
+      POSTGRES_DB: legalcloud_vectors
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: legalcloud
+    ports:
+      - "5432:5432"
+    volumes:
+      - vector-data:/var/lib/postgresql/data
+
+volumes:
+  mysql-data:
+  minio-data:
+  vector-data:

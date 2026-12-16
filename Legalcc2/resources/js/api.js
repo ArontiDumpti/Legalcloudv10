@@ -1,7 +1,7 @@
 import { paintChrome, showAuth, toast } from './chrome';
 import { render } from './views';
 import { formatWhen, initials } from './format';
-import { paths } from './endpoints';
+import { caseIdFromPath, paths } from './endpoints';
 import {
     apiBase, apiMode, can, canAudit, canManageUsers, cases, categories, clearSession, documents, readSession, roleLabel, state, users, writeSession,
 } from './store';
@@ -47,37 +47,177 @@ export async function webRequest(path, options = {}) {
 	if (!response.ok) throw new Error(`WEB ${response.status}`);
 	return response.status === 204 ? null : response.json();
 }
+const pageSize = 20;
+
+export function readPage(payload, fallbackPage = 1) {
+	const meta = payload?.meta || {};
+	const page = Number(meta.currentPage ?? meta.current_page ?? fallbackPage) || fallbackPage;
+	const lastPage = Math.max(1, Number(meta.lastPage ?? meta.last_page ?? 1) || 1);
+	const total = Number(meta.total ?? (payload?.data || []).length) || 0;
+	return { page, lastPage, total };
+}
+
+function mapCase(item) {
+	return { ...item, documents: item.documentCount || item.documents || 0, owner: users.find((user) => user.id === item.ownerId)?.name || 'Equipo legal', updated: formatWhen(item.updatedAt) };
+}
+
+function mapDocument(item) {
+	return {
+		...item,
+		caseName: cases.find((caseItem) => caseItem.id === item.caseId)?.title || 'Expediente',
+		type: item.mimeType?.includes('word') ? 'DOCX' : item.mimeType?.includes('image') ? 'IMG' : 'PDF',
+		date: formatWhen(item.createdAt),
+		size: item.sizeBytes ? `${Math.max(1, Math.round(item.sizeBytes / 1024))} KB` : '—',
+		owner: 'Equipo legal',
+	};
+}
+
+function auditFilters() {
+	return {
+		actorId: state.auditActor,
+		resourceType: state.auditResource,
+		from: state.auditFrom,
+		to: state.auditTo ? `${state.auditTo} 23:59:59` : '',
+	};
+}
+
+async function refreshUnreadCount() {
+	try {
+		const payload = await request(paths.notificationUnread);
+		state.unreadCount = Number(payload.count) || 0;
+	} catch { /* El punto usa el último conteo conocido. */ }
+}
+
+function listQuery(key, extra = {}) {
+	const params = new URLSearchParams({ perPage: String(pageSize), page: String(state.paging[key].page || 1) });
+	Object.entries(extra).forEach(([name, value]) => {
+		if (value !== undefined && value !== null && value !== '' && value !== 'all') params.set(name, value);
+	});
+	return params.toString();
+}
+
+export async function loadCasePage() {
+	if (apiMode === 'demo' || !readSession()?.accessToken) return;
+	const payload = await request(`${paths.cases}?${listQuery('cases', { status: state.filter, matter: state.matterFilter, search: state.query.trim() })}`);
+	state.caseRows = (payload.data || []).map(mapCase);
+	state.caseRows.forEach((item) => {
+		const index = cases.findIndex((entry) => entry.id === item.id);
+		if (index >= 0) cases[index] = item;
+		else cases.push(item);
+	});
+	state.paging.cases = readPage(payload, state.paging.cases.page);
+	render();
+}
+
+export async function loadDocumentPage() {
+	if (apiMode === 'demo' || !readSession()?.accessToken) return;
+	const payload = await request(`${paths.documents}?${listQuery('documents', { status: state.filter, categoryId: state.categoryFilter, search: state.query.trim() })}`);
+	state.documentRows = (payload.data || []).map(mapDocument);
+	state.documentRows.forEach((item) => {
+		const index = documents.findIndex((entry) => entry.id === item.id);
+		if (index >= 0) documents[index] = item;
+		else documents.push(item);
+	});
+	state.paging.documents = readPage(payload, state.paging.documents.page);
+	render();
+}
+
+export async function loadAuditPage() {
+	if (apiMode === 'demo' || !readSession()?.accessToken || !canAudit()) return;
+	const payload = await request(`${paths.audit}?${listQuery('audit', auditFilters())}`);
+	state.activity = payload.data || [];
+	state.paging.audit = readPage(payload, state.paging.audit.page);
+	render();
+}
+
+export async function loadNotificationPage() {
+	if (apiMode === 'demo' || !readSession()?.accessToken) return;
+	const payload = await request(`${paths.notifications}?${listQuery('notifications', { unreadOnly: state.notificationUnread ? '1' : '' })}`);
+	state.notifications = payload.data || [];
+	state.paging.notifications = readPage(payload, state.paging.notifications.page);
+	await refreshUnreadCount();
+	paintChrome();
+	render();
+}
+
+export async function loadCaseDetail(id) {
+	if (!id || apiMode === 'demo' || !readSession()?.accessToken) return;
+	const [caseResult, documentResult] = await Promise.all([
+		request(`${paths.cases}/${id}`),
+		request(`${paths.documents}?caseId=${encodeURIComponent(id)}&perPage=100`),
+	]);
+	const mapped = mapCase(caseResult.data || caseResult);
+	const index = cases.findIndex((item) => item.id === mapped.id);
+	if (index >= 0) cases[index] = { ...cases[index], ...mapped };
+	else cases.push(mapped);
+	state.caseDetail = mapped;
+	state.caseDocuments = (documentResult.data || []).map(mapDocument);
+	if (state.view === 'cases' && state.selectedCaseId === id) render();
+}
+
 export async function loadApiCollections() {
 	if (apiMode === 'demo' || !readSession()?.accessToken) return;
-	const [caseResult, documentResult, userResult, dashboardResult, auditResult, notificationResult, categoryResult, organizationResult] = await Promise.allSettled([
-		request(`${paths.cases}?perPage=100`), request(`${paths.documents}?perPage=100`), canManageUsers() ? request(`${paths.users}?perPage=100`) : Promise.resolve({ data: [] }), request(paths.dashboard), canAudit() ? request(`${paths.audit}?perPage=8`) : Promise.resolve({ data: [] }), request(`${paths.notifications}?perPage=8`), can('categories.read') ? request(paths.categories) : Promise.resolve({ data: [] }), request(paths.organization),
+	state.selectedCaseId = caseIdFromPath() || state.selectedCaseId;
+	const [caseResult, documentResult, userResult, dashboardResult, auditResult, notificationResult, categoryResult, organizationResult, meResult] = await Promise.allSettled([
+		request(`${paths.cases}?${listQuery('cases', { status: state.filter, matter: state.matterFilter, search: state.query.trim() })}`), request(`${paths.documents}?${listQuery('documents', { status: state.filter, categoryId: state.categoryFilter, search: state.query.trim() })}`), canManageUsers() ? request(`${paths.users}?perPage=100`) : Promise.resolve({ data: [] }), request(paths.dashboard), canAudit() ? request(`${paths.audit}?${listQuery('audit', auditFilters())}`) : Promise.resolve({ data: [] }), request(`${paths.notifications}?${listQuery('notifications', { unreadOnly: state.notificationUnread ? '1' : '' })}`), can('categories.read') ? request(paths.categories) : Promise.resolve({ data: [] }), request(paths.organization), request(paths.me),
 	]);
 	if (caseResult.status === 'rejected' && documentResult.status === 'rejected') {
 		toast('No se pudo conectar con el API. Revisa la sesión y el backend.');
 		return;
 	}
-	if (caseResult.status === 'fulfilled') cases.splice(0, cases.length, ...(caseResult.value.data || []).map((item) => ({
-		...item, documents: item.documentCount || 0, owner: users.find((user) => user.id === item.ownerId)?.name || 'Equipo legal', updated: formatWhen(item.updatedAt),
-	})));
+	if (caseResult.status === 'fulfilled') {
+		state.caseRows = (caseResult.value.data || []).map(mapCase);
+		state.paging.cases = readPage(caseResult.value, state.paging.cases.page);
+		cases.splice(0, cases.length, ...state.caseRows);
+	}
 	if (userResult.status === 'fulfilled') users.splice(0, users.length, ...(userResult.value.data || []).map((item) => ({
 		id: item.id, initials: initials(item.name), name: item.name, email: item.email, role: roleLabel[item.role] || item.role, roleId: item.role,
 		statusId: item.status, status: item.status === 'active' ? 'Activo' : item.status === 'invited' ? 'Invitado' : 'Suspendido',
 	})));
 	if (caseResult.status === 'fulfilled') cases.forEach((item) => { item.owner = users.find((user) => user.id === item.ownerId)?.name || 'Equipo legal'; });
-	if (documentResult.status === 'fulfilled') documents.splice(0, documents.length, ...(documentResult.value.data || []).map((item) => ({
-		...item, caseName: cases.find((caseItem) => caseItem.id === item.caseId)?.title || 'Expediente',
-		type: item.mimeType?.includes('word') ? 'DOCX' : item.mimeType?.includes('image') ? 'IMG' : 'PDF',
-		date: formatWhen(item.createdAt), size: item.sizeBytes ? `${Math.max(1, Math.round(item.sizeBytes / 1024))} KB` : '—', owner: 'Equipo legal',
-	})));
+	if (documentResult.status === 'fulfilled') {
+		state.documentRows = (documentResult.value.data || []).map(mapDocument);
+		state.paging.documents = readPage(documentResult.value, state.paging.documents.page);
+		documents.splice(0, documents.length, ...state.documentRows);
+	}
+	if (meResult.status === 'fulfilled' && meResult.value?.user) {
+		const user = { ...meResult.value.user, home: meResult.value.home || state.user?.home || '/dashboard' };
+		state.user = user;
+		if (meResult.value.organization) state.organization = { ...state.organization, ...meResult.value.organization };
+		const session = readSession();
+		if (session) writeSession({ ...session, user, organization: state.organization });
+	}
 	if (organizationResult.status === 'fulfilled' && organizationResult.value?.data) {
 		state.organization = { ...state.organization, ...organizationResult.value.data };
 		const session = readSession();
 		if (session) writeSession({ ...session, organization: state.organization });
 	}
 	state.metrics = dashboardResult.status === 'fulfilled' ? dashboardResult.value : state.metrics;
-	state.activity = auditResult.status === 'fulfilled' ? (auditResult.value.data || []) : [];
-	state.notifications = notificationResult.status === 'fulfilled' ? (notificationResult.value.data || []) : [];
+	if (auditResult.status === 'fulfilled') {
+		state.activity = auditResult.value.data || [];
+		state.paging.audit = readPage(auditResult.value, state.paging.audit.page);
+	}
+	if (notificationResult.status === 'fulfilled') {
+		state.notifications = notificationResult.value.data || [];
+		state.paging.notifications = readPage(notificationResult.value, state.paging.notifications.page);
+	}
 	if (categoryResult.status === 'fulfilled') categories.splice(0, categories.length, ...(categoryResult.value.data || []));
+	try {
+		const [catalogCases, catalogDocuments] = await Promise.all([
+			request(`${paths.cases}?perPage=100`),
+			request(`${paths.documents}?perPage=100`),
+		]);
+		cases.splice(0, cases.length, ...(catalogCases.data || []).map(mapCase));
+		documents.splice(0, documents.length, ...(catalogDocuments.data || []).map(mapDocument));
+		state.documentRows = (state.documentRows || []).map((doc) => ({
+			...doc,
+			caseName: cases.find((item) => item.id === doc.caseId)?.title || doc.caseName,
+		}));
+	} catch { /* Las listas paginadas siguen disponibles. */ }
+	await refreshUnreadCount();
 	paintChrome();
+	if (state.selectedCaseId) {
+		try { await loadCaseDetail(state.selectedCaseId); } catch { state.caseDetail = null; state.caseDocuments = []; }
+	}
 	render();
 }

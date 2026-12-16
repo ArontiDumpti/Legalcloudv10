@@ -110,6 +110,23 @@ class AuthController extends Controller
         return (new UserResource($user))->response()->setStatusCode(201);
     }
 
+    public function me(Request $request, RoleCatalog $roles): JsonResponse
+    {
+        $user = $request->user();
+        $user->loadMissing('organization');
+
+        return response()->json([
+            'home' => $roles->homePath($user),
+            'user' => (new UserResource($user))->resolve(),
+            'organization' => [
+                'id' => $user->organization?->id,
+                'name' => $user->organization?->name,
+                'plan' => $user->organization?->planKey() ?? 'free',
+                'icon' => $user->organization?->iconKey() ?? 'building',
+            ],
+        ]);
+    }
+
     public function logout(Request $request, ApiTokenService $tokens, AuditLogger $audit): JsonResponse
     {
         if (app(IamClient::class)->enabled() && is_string($request->bearerToken())) {

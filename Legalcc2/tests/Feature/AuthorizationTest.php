@@ -158,9 +158,9 @@ class AuthorizationTest extends TestCase
         $foreign = $this->document($other, $foreignCase, 'Clave ajena zeta-9 que no debe citarse.');
         $token = $this->token($consultant);
 
-        $this->withToken($token)->get('/api/v1/documentos/'.$own->id.'/versiones/'.$own->current_version_id.'/descarga')
-            ->assertOk()
-            ->assertSee('archivo-autorizado');
+        $download = $this->withToken($token)->get('/api/v1/documentos/'.$own->id.'/versiones/'.$own->current_version_id.'/descarga')
+            ->assertOk();
+        $this->assertStringContainsString('archivo-autorizado', $download->streamedContent());
         $this->withToken($token)->getJson('/api/v1/documentos/'.$foreign->id.'/versiones/'.$foreign->current_version_id.'/descarga')
             ->assertNotFound();
         $this->withToken($token)->getJson('/api/v1/documentos/'.$foreign->id.'/versiones/'.$foreign->current_version_id.'/texto')

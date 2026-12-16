@@ -96,6 +96,22 @@ class ApiV1Test extends TestCase
         ])->assertForbidden();
     }
 
+    public function test_authenticated_user_can_read_their_own_session(): void
+    {
+        $organization = $this->createOrganization();
+        $user = $this->createUser($organization, 'administrator');
+
+        $this->getJson('/api/v1/auth/me')->assertUnauthorized();
+
+        $this->withToken($this->login($user))->getJson('/api/v1/auth/me')
+            ->assertOk()
+            ->assertJsonPath('user.id', $user->public_id)
+            ->assertJsonPath('user.role', 'administrator')
+            ->assertJsonPath('user.email', $user->email)
+            ->assertJsonPath('organization.id', $organization->id)
+            ->assertJsonPath('home', '/dashboard');
+    }
+
     public function test_logout_revokes_the_current_token(): void
     {
         $user = $this->createUser($this->createOrganization(), 'administrator');

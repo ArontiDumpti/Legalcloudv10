@@ -27,7 +27,15 @@ class CaseService
         $query = $this->scope->cases($request->user())
             ->withCount('documents')
             ->when($request->query('status'), fn ($query, $status) => $query->where('status', $status))
-            ->when($request->query('categoryId'), fn ($query, $id) => $query->where('category_id', $id));
+            ->when($request->query('categoryId'), fn ($query, $id) => $query->where('category_id', $id))
+            ->when($request->query('matter'), function ($query, $matter) {
+                if ($matter === 'none') {
+                    $query->whereNull('matter');
+
+                    return;
+                }
+                $query->where('matter', $matter);
+            });
         $perPage = min(max((int) $request->query('perPage', 20), 1), 100);
         $page = max((int) $request->query('page', 1), 1);
         $search = trim((string) $request->query('search', ''));

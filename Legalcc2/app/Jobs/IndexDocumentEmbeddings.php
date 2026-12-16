@@ -72,15 +72,16 @@ class IndexDocumentEmbeddings implements ShouldQueue
             $job?->update(['status' => 'processing', 'progress' => 10, 'started_at' => now()]);
 
             try {
-                DocumentVersion::query()->findOrFail($this->documentVersionId);
-                $vectors->forgetVersion($this->documentVersionId);
-                DocumentChunk::query()->where('document_version_id', $this->documentVersionId)
+                $version = DocumentVersion::query()->findOrFail($this->documentVersionId);
+                $vectors->forgetVersion($version->id);
+                DocumentChunk::query()->where('document_version_id', $version->id)
                     ->orderBy('chunk_index')
                     ->chunkById(100, function ($chunks) use ($vectors): void {
                         foreach ($chunks as $chunk) {
                             $vectors->index($chunk);
                         }
                     });
+                $vectors->retainVersion($version->document_id, $version->id);
                 $job?->update(['status' => 'completed', 'progress' => 100, 'completed_at' => now()]);
             } catch (Throwable $exception) {
                 $job?->update([

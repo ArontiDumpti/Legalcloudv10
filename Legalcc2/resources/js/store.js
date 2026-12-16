@@ -95,6 +95,26 @@ export const state = {
     metrics: null,
     activity: [],
     notifications: [],
+    selectedCaseId: '',
+    caseRows: null,
+    documentRows: null,
+    caseDocuments: null,
+    caseDetail: null,
+    searchMode: 'hybrid',
+    searchCaseId: '',
+    auditActor: '',
+    auditResource: '',
+    auditFrom: '',
+    auditTo: '',
+    notificationUnread: false,
+    unreadCount: 0,
+    paging: {
+        cases: { page: 1, lastPage: 1, total: 0 },
+        documents: { page: 1, lastPage: 1, total: 0 },
+        audit: { page: 1, lastPage: 1, total: 0 },
+        notifications: { page: 1, lastPage: 1, total: 0 },
+        search: { page: 1, lastPage: 1, total: 0 },
+    },
 };
 
 export function content() {

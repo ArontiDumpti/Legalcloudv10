@@ -10,7 +10,7 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Orquesta el flujo RAG del asistente:
- * 1) pregunta, 2) tenant/permisos, 3) carpeta fiscal,
+ * 1) pregunta, 2) tenant/permisos, 3) expediente,
  * 4-6) embedding y recuperación, 7) filtros autorizados,
  * 8-9) LLM fundamentado, 10) respuesta con fuentes.
  */
@@ -47,17 +47,17 @@ class AssistantQueryPipeline
             ]);
         }
 
-        // 3. Carpeta fiscal (expediente) sobre la que consulta.
+        // 3. Expediente sobre el que consulta.
         if (! is_string($caseId) || $caseId === '') {
             throw ValidationException::withMessages([
-                'caseId' => 'Selecciona una carpeta fiscal antes de consultar.',
+                'caseId' => 'Selecciona un expediente antes de consultar.',
             ]);
         }
 
         $case = $this->scope->cases($user)->whereKey($caseId)->first();
         if (! $case instanceof LegalCase) {
             throw ValidationException::withMessages([
-                'caseId' => 'La carpeta fiscal no existe o no pertenece a tu organización.',
+                'caseId' => 'El expediente no existe o no pertenece a tu organización.',
             ]);
         }
 
@@ -68,7 +68,7 @@ class AssistantQueryPipeline
 
         if ($filters === null) {
             return [
-                'content' => 'No hay documentos autorizados de esa carpeta fiscal para responder la pregunta.',
+                'content' => 'No hay documentos autorizados de ese expediente para responder la pregunta.',
                 'citations' => [],
                 'caseId' => $case->id,
                 'allowExternalLegal' => false,

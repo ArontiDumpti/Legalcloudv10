@@ -1,5 +1,6 @@
 export const paths = {
     login: '/auth/iniciar-sesion',
+    me: '/auth/yo',
     register: '/auth/registrar',
     logout: '/auth/cerrar-sesion',
     users: '/usuarios',
@@ -9,6 +10,7 @@ export const paths = {
     document: (id) => `/documentos/${id}`,
     archive: (id) => `/documentos/${id}/archivar`,
     versions: (id) => `/documentos/${id}/versiones`,
+    restoreVersion: (documentId, versionId) => `/documentos/${documentId}/versiones/${versionId}/restaurar`,
     download: (documentId, versionId) => `/documentos/${documentId}/versiones/${versionId}/descarga`,
     process: (documentId, versionId) => `/documentos/${documentId}/versiones/${versionId}/procesamiento`,
     versionText: (documentId, versionId) => `/documentos/${documentId}/versiones/${versionId}/texto`,
@@ -19,6 +21,8 @@ export const paths = {
     messages: (id) => `/conversaciones/${id}/mensajes`,
     notifications: '/notificaciones',
     notificationRead: (id) => `/notificaciones/${id}/lectura`,
+    notificationReadAll: '/notificaciones/lectura',
+    notificationUnread: '/notificaciones/no-leidas/conteo',
     dashboard: '/dashboard',
     audit: '/audit-events',
     organization: '/organizacion',
@@ -51,4 +55,9 @@ export function viewFromPath(pathname) {
     if (pathname.startsWith('/expedientes/')) return 'cases';
     if (pathname.startsWith('/documentos/')) return 'documents';
     return null;
+}
+
+export function caseIdFromPath(pathname = location.pathname) {
+    const match = String(pathname || '').match(/^\/expedientes\/([^/]+)$/);
+    return match ? decodeURIComponent(match[1]) : '';
 }

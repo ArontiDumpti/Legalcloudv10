@@ -6,6 +6,7 @@ use App\Domain\AI\Contracts\OcrProvider;
 use App\Domain\AI\OcrExtractionFailed;
 use App\Domain\AI\ProviderNotConfigured;
 use App\Domain\Documents\DocumentChunker;
+use App\Domain\Documents\EncryptedDocumentStore;
 use App\Domain\Tenancy\TenantContext;
 use App\Models\Document;
 use App\Models\DocumentChunk;
@@ -18,8 +19,6 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
-use Illuminate\Support\Facades\Crypt;
-use Illuminate\Support\Facades\Storage;
 use Throwable;
 
 class ProcessDocumentOcr implements ShouldQueue
@@ -33,12 +32,13 @@ class ProcessDocumentOcr implements ShouldQueue
         $this->onQueue('document-processing');
     }
 
-    public function handle(OcrProvider $ocr): void
+    public function handle(OcrProvider $ocr, ?EncryptedDocumentStore $files = null): void
     {
+        $files ??= app(EncryptedDocumentStore::class);
         $job = ProcessingJob::queryWithoutTenant()->findOrFail($this->processingJobId);
         $tenant = app(TenantContext::class);
 
-        $tenant->runAs($job->organization_id, function () use ($ocr, $job): void {
+        $tenant->runAs($job->organization_id, function () use ($ocr, $files, $job): void {
             $organization = Organization::query()->find($job->organization_id);
             if ($organization && ! $organization->grantsPermission('documents.process')) {
                 $job->update([
@@ -57,10 +57,7 @@ class ProcessDocumentOcr implements ShouldQueue
             $temporaryPath = null;
 
             try {
-                $storedContents = Storage::disk($version->disk)->get($version->path);
-                $contents = (int) $version->file_encryption_version >= 1
-                    ? Crypt::decryptString($storedContents)
-                    : $storedContents;
+                $contents = $files->plaintext($version);
                 $temporaryPath = tempnam(storage_path('app/private'), '.ocr-');
                 if ($temporaryPath === false || file_put_contents($temporaryPath, $contents) === false) {
                     throw new \RuntimeException('Unable to prepare a private temporary file for OCR.');

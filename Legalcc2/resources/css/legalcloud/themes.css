@@ -14,6 +14,33 @@ html[data-palette='bosque'] {
 	--sidebar-link: #e4ebe6;
 	--sidebar-count: #d5e0d8;
 	--display: Georgia, 'Times New Roman', serif;
+	--ink-strong: var(--ink);
+	--ink-title: var(--ink);
+	--line-soft: color-mix(in srgb, var(--line) 46%, var(--paper));
+	--hover: color-mix(in srgb, var(--forest) 6%, var(--paper));
+	--link: var(--forest);
+	--success: var(--forest);
+	--success-bg: color-mix(in srgb, var(--forest) 12%, var(--paper));
+	--warning: #8a6428;
+	--warning-bg: color-mix(in srgb, #e8b86d 30%, var(--paper));
+	--danger: #8d4d42;
+	--danger-bg: color-mix(in srgb, #a96458 14%, var(--paper));
+	--coral: #a96458;
+	--coral-bg: color-mix(in srgb, #a96458 16%, var(--paper));
+	--amber: #9b7439;
+	--amber-bg: color-mix(in srgb, #e8b86d 32%, var(--paper));
+	--info: #54728a;
+	--info-bg: color-mix(in srgb, #54728a 14%, var(--paper));
+	--tint: color-mix(in srgb, var(--forest) 8%, var(--paper));
+	--tint-strong: color-mix(in srgb, var(--forest) 14%, var(--paper));
+	--bar: color-mix(in srgb, var(--forest) 26%, var(--paper));
+	--bar-alt: color-mix(in srgb, var(--lime) 62%, var(--paper));
+	--sidebar-ink: #edf0e9;
+	--sidebar-muted: color-mix(in srgb, var(--lime) 42%, #ffffff);
+	--sidebar-line: #ffffff1a;
+	--sidebar-wash: #ffffff12;
+	--on-forest: #ffffff;
+	--shadow: color-mix(in srgb, var(--ink) 10%, transparent);
 }
 
 /* Deep navy + soft sky — firmas marítimas / corporativo frío */
@@ -129,6 +156,38 @@ html[data-theme='dark'][data-palette='cobre'] {
 		--paper: #1c2420;
 		--canvas: #121816;
 		color-scheme: dark;
+	}
+
+	html[data-theme='system'][data-palette='atlantico'] {
+		--ink: #e4ecf8;
+		--muted: #9aadc6;
+		--line: #243449;
+		--paper: #152033;
+		--canvas: #0e1624;
+	}
+
+	html[data-theme='system'][data-palette='onix'] {
+		--ink: #f5f5f4;
+		--muted: #a8a29e;
+		--line: #3f3a36;
+		--paper: #1c1917;
+		--canvas: #0c0a09;
+	}
+
+	html[data-theme='system'][data-palette='borgona'] {
+		--ink: #f6e8ec;
+		--muted: #c4a0aa;
+		--line: #3d242c;
+		--paper: #2a1218;
+		--canvas: #160a0e;
+	}
+
+	html[data-theme='system'][data-palette='cobre'] {
+		--ink: #f4ebe0;
+		--muted: #c4ad95;
+		--line: #3d3226;
+		--paper: #2a1c12;
+		--canvas: #16100a;
 	}
 }
 

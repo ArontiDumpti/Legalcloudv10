@@ -2,6 +2,9 @@
 
 return [
     'api_mode' => env('LEGALCLOUD_API_MODE', 'api'),
+    'documents' => [
+        'disk' => env('LEGALCLOUD_DOCUMENT_DISK', 'private'),
+    ],
     'api_token_ttl_days' => (int) env('LEGALCLOUD_API_TOKEN_TTL_DAYS', 30),
     'ai' => [
         'enabled' => (bool) env('LEGALCLOUD_LLM_ENABLED', false),

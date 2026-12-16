@@ -31,6 +31,22 @@ class VectorIndexService
             );
     }
 
+    /** Deja vectores solo de la versión vigente, para que la búsqueda no prefiera una versión anterior. */
+    public function retainVersion(string $documentId, string $documentVersionId): void
+    {
+        if (! config('legalcloud.vector.enabled')) {
+            return;
+        }
+
+        $organizationId = app(TenantContext::class)->organizationId();
+
+        DB::connection(config('legalcloud.vector.connection'))
+            ->delete(
+                'DELETE FROM document_vectors WHERE organization_id = ? AND document_id = ? AND document_version_id <> ?',
+                [$organizationId, $documentId, $documentVersionId],
+            );
+    }
+
     public function index(DocumentChunk $chunk): void
     {
         if (! config('legalcloud.vector.enabled')) {

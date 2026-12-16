@@ -122,7 +122,18 @@ class LegalDocumentAnswerer
             'denunciantes?',
         ]);
 
+        $generales = $this->labeledAll($text, [
+            'contratantes?',
+            'arrendador(?:es)?',
+            'arrendatari[oa]s?',
+            'demandantes?',
+            'demandad[oa]s?',
+        ]);
+
         $lines = ['Según el texto extraído del documento:'];
+        if ($generales !== []) {
+            $lines[] = 'Partes: '.implode('; ', $generales);
+        }
         $lines[] = 'Investigado(s)/imputado(s): '.($investigados !== [] ? implode('; ', $investigados) : 'No se identificó al imputado en el texto extraído.');
         $lines[] = 'Agraviado(s): '.($agraviados !== [] ? implode('; ', $agraviados) : 'No se identificó al agraviado en el texto extraído.');
 
@@ -265,7 +276,7 @@ class LegalDocumentAnswerer
             $parts[] = preg_replace('/^Según el texto extraído del documento:\n/u', '', $parties) ?? $parties;
         }
 
-        $facts = $this->pickParagraphs($text, ['hecho', 'ocurr', 'denuncia', 'carpeta', 'fiscal', 'materia'], 2);
+        $facts = $this->pickParagraphs($text, ['hecho', 'ocurr', 'denuncia', 'expediente', 'contrato', 'cláusula', 'parte'], 2);
         if ($facts !== []) {
             $parts[] = 'Hechos relevantes: '.implode(' ', $facts);
         }
@@ -279,11 +290,11 @@ class LegalDocumentAnswerer
             $fallback = $this->pickParagraphs($text, [], 3);
 
             return $fallback === []
-                ? 'No hay texto suficiente para resumir la carpeta fiscal.'
-                : "Resumen de la carpeta fiscal:\n\n".implode("\n\n", $fallback);
+                ? 'No hay texto suficiente para resumir el expediente.'
+                : "Resumen del expediente:\n\n".implode("\n\n", $fallback);
         }
 
-        return "Resumen de la carpeta fiscal:\n\n".implode("\n\n", $parts);
+        return "Resumen del expediente:\n\n".implode("\n\n", $parts);
     }
 
     /**

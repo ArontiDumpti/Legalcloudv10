@@ -6,6 +6,7 @@ use App\Domain\Access\RecordScope;
 use App\Domain\AI\VectorIndexService;
 use App\Domain\Audit\AuditLogger;
 use App\Domain\Documents\DocumentTextSearch;
+use App\Domain\Documents\EncryptedDocumentStore;
 use App\Domain\Documents\HybridSearch;
 use App\Domain\Documents\SearchHighlight;
 use App\Domain\Tenancy\TenantContext;
@@ -16,6 +17,7 @@ use App\Http\Requests\Api\V1\UploadDocumentRequest;
 use App\Http\Requests\Api\V1\UploadDocumentVersionRequest;
 use App\Http\Resources\Api\V1\DocumentResource;
 use App\Http\Resources\Api\V1\DocumentVersionResource;
+use App\Jobs\IndexDocumentEmbeddings;
 use App\Jobs\ProcessDocumentOcr;
 use App\Models\Document;
 use App\Models\DocumentVersion;
@@ -24,28 +26,45 @@ use App\Models\ProcessingJob;
 use App\Models\SavedSearch;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Throwable;
 
 class DocumentController extends Controller
 {
+    public function __construct(private readonly EncryptedDocumentStore $files) {}
+
     public function index(Request $request, RecordScope $scope)
     {
         $this->authorize('viewAny', Document::class);
+        $perPage = min(max((int) $request->query('perPage', 20), 1), 100);
+        $page = max((int) $request->query('page', 1), 1);
         $documents = $scope->documents($request->user())
             ->with('currentVersion')
             ->when($request->query('caseId'), fn (Builder $query, string $id) => $query->where('case_id', $id))
             ->when($request->query('categoryId'), fn (Builder $query, string $id) => $query->where('category_id', $id))
-            ->when($request->query('status'), fn (Builder $query, string $status) => $query->where('status', $status))
-            ->latest()->paginate(min(max((int) $request->query('perPage', 20), 1), 100));
+            ->when($request->query('status'), fn (Builder $query, string $status) => $query->where('status', $status));
+        $search = trim((string) $request->query('search', ''));
+        if ($search === '') {
+            return DocumentResource::collection($documents->latest()->paginate($perPage));
+        }
 
-        return DocumentResource::collection($documents);
+        $matched = $documents->latest()->limit(2000)->get()
+            ->filter(fn (Document $document) => mb_stripos($document->title, $search) !== false
+                || mb_stripos((string) $document->description, $search) !== false)
+            ->values();
+
+        return DocumentResource::collection(new LengthAwarePaginator(
+            $matched->slice(($page - 1) * $perPage, $perPage)->values(),
+            $matched->count(),
+            $perPage,
+            $page,
+            ['path' => $request->url(), 'query' => $request->query()],
+        ));
     }
 
     public function storeInCase(Request $request, string $caseId, AuditLogger $audit): JsonResponse
@@ -88,7 +107,7 @@ class DocumentController extends Controller
             });
         } catch (Throwable $exception) {
             if ($path) {
-                Storage::disk('private')->delete($path);
+                $this->files->delete($this->files->diskName(), $path);
             }
             throw $exception;
         }
@@ -167,7 +186,7 @@ class DocumentController extends Controller
             });
         } catch (Throwable $exception) {
             if ($path) {
-                Storage::disk('private')->delete($path);
+                $this->files->delete($this->files->diskName(), $path);
             }
             throw $exception;
         }
@@ -181,20 +200,8 @@ class DocumentController extends Controller
         $this->authorize('download', $document);
         $version = $document->versions()->whereKey($versionId)->firstOrFail();
         app(AuditLogger::class)->record($request, $request->user(), 'document.downloaded', 'document', $document->id, ['versionId' => $version->id]);
-        $storedFile = Storage::disk($version->disk)->get($version->path);
-        $contents = (int) $version->file_encryption_version >= 1
-            ? Crypt::decryptString($storedFile)
-            : $storedFile;
 
-        return response($contents, 200, [
-            'Content-Type' => $version->mime_type,
-            'Content-Length' => (string) strlen($contents),
-            'Content-Disposition' => "attachment; filename*=UTF-8''".rawurlencode(basename($version->file_name)),
-            'Cache-Control' => 'private, no-store, max-age=0',
-            'Pragma' => 'no-cache',
-            'X-Content-Type-Options' => 'nosniff',
-            'Content-Security-Policy' => "default-src 'none'; sandbox",
-        ]);
+        return $this->files->download($version);
     }
 
     public function search(SearchRequest $request): JsonResponse
@@ -358,10 +365,28 @@ class DocumentController extends Controller
             'current_version_id' => $version->id,
             'mime_type' => $version->mime_type,
             'size_bytes' => $version->size_bytes,
+            'status' => filled($version->extracted_text) ? 'indexed' : 'stored',
         ]);
+        $this->activateVersionVectors($document, $version);
         $audit->record($request, $request->user(), $action, 'document', $document->id, ['versionId' => $version->id]);
 
         return new DocumentVersionResource($version);
+    }
+
+    private function activateVersionVectors(Document $document, DocumentVersion $version): void
+    {
+        if (! config('legalcloud.vector.enabled')) {
+            return;
+        }
+
+        try {
+            app(VectorIndexService::class)->retainVersion($document->id, $version->id);
+            if ($version->chunks()->exists()) {
+                IndexDocumentEmbeddings::dispatch($version->id);
+            }
+        } catch (Throwable) {
+            // La versión ya quedó vigente. La búsqueda ignora vectores que no coinciden con ella.
+        }
     }
 
     private function findVersion(Request $request, string $documentId, string $versionId): DocumentVersion
@@ -435,16 +460,13 @@ class DocumentController extends Controller
     {
         $versionNumber = ((int) $document->versions()->max('version_number')) + 1;
         $storedPath = "organizations/{$document->organization_id}/documents/{$document->id}/version-{$versionNumber}-".Str::uuid().'.enc';
-        $encryptedFile = Crypt::encryptString($file->get());
-        if (! Storage::disk('private')->put($storedPath, $encryptedFile)) {
-            throw new \RuntimeException('The document could not be stored.');
-        }
+        $disk = $this->files->store($storedPath, $file->get());
 
         return $document->versions()->create([
             'organization_id' => $document->organization_id,
             'version_number' => $versionNumber,
             'file_name' => basename($file->getClientOriginalName()),
-            'disk' => 'private',
+            'disk' => $disk,
             'path' => $storedPath,
             'mime_type' => $file->getMimeType() ?: 'application/octet-stream',
             'size_bytes' => $file->getSize(),

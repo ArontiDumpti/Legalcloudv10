@@ -84,3 +84,41 @@ export function formatWhen(value) {
 export function pill(status) {
     return `<span class="status-pill ${escapeHtml(status)}">${escapeHtml(statusName[status] || status)}</span>`;
 }
+
+/** Texto del asistente: se escapa primero y solo se admite un Markdown corto. */
+export function renderChatMarkdown(value = '') {
+    const inline = (text) => escapeHtml(text)
+        .replace(/`([^`]+)`/g, '<code>$1</code>')
+        .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+        .replace(/(^|[^*])\*([^*]+)\*/g, '$1<em>$2</em>');
+    const html = [];
+    let list = null;
+    const flushList = () => {
+        if (!list) return;
+        html.push(`<${list.type}>${list.items.join('')}</${list.type}>`);
+        list = null;
+    };
+    String(value || '').replace(/\r\n/g, '\n').split('\n').forEach((line) => {
+        const bullet = line.match(/^\s*[-*]\s+(.+)$/);
+        const numbered = line.match(/^\s*\d+\.\s+(.+)$/);
+        if (bullet || numbered) {
+            const type = bullet ? 'ul' : 'ol';
+            if (!list || list.type !== type) {
+                flushList();
+                list = { type, items: [] };
+            }
+            list.items.push(`<li>${inline((bullet || numbered)[1])}</li>`);
+            return;
+        }
+        flushList();
+        if (!line.trim()) return;
+        const heading = line.match(/^(#{1,3})\s+(.+)$/);
+        if (heading) {
+            html.push(`<h3>${inline(heading[2])}</h3>`);
+            return;
+        }
+        html.push(`<p>${inline(line)}</p>`);
+    });
+    flushList();
+    return html.join('');
+}

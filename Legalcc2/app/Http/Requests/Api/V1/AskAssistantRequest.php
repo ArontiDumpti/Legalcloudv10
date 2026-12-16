@@ -52,7 +52,7 @@ class AskAssistantRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'caseId.required' => 'Selecciona una carpeta fiscal antes de consultar.',
+            'caseId.required' => 'Selecciona un expediente antes de consultar.',
         ];
     }
 }

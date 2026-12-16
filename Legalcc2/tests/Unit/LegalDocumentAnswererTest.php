@@ -54,7 +54,7 @@ class LegalDocumentAnswererTest extends TestCase
         $answerer = new LegalDocumentAnswerer();
 
         $summary = $answerer->answer('¿Cuál es el resumen de esta carpeta fiscal?', $this->sample);
-        $this->assertStringContainsString('Resumen de la carpeta fiscal', $summary);
+        $this->assertStringContainsString('Resumen del expediente', $summary);
         $this->assertStringContainsString('JUAN CARLOS PEREZ ROJAS', $summary);
 
         $evidence = $answerer->answer('¿Qué elementos de convicción existen?', $this->sample);

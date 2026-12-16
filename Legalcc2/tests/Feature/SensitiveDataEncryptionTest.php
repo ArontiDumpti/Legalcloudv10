@@ -56,10 +56,10 @@ class SensitiveDataEncryptionTest extends TestCase
         );
 
         $response->assertOk()
-            ->assertContent($plaintext)
             ->assertHeader('content-type', 'application/pdf')
             ->assertHeader('cache-control', 'max-age=0, no-store, private')
             ->assertHeader('x-content-type-options', 'nosniff');
+        $this->assertSame($plaintext, $response->streamedContent());
         Auth::forgetGuards();
         $this->withHeader('Authorization', 'Bearer invalid-token')
             ->withHeader('Accept', 'application/json')

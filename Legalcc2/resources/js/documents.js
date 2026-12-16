@@ -145,7 +145,12 @@ export async function showDocumentVersions(doc) {
 		try { versions = (await request(paths.versions(doc.id))).data || []; }
 		catch { list.innerHTML = '<div class="empty-state">No se pudieron cargar las versiones.</div>'; return; }
 	}
-	list.innerHTML = versions.length ? versions.map((version) => `<div class="version-row"><span><strong>Versión ${escapeHtml(version.versionNumber)}</strong><small>${escapeHtml(version.fileName || 'Archivo')} · ${escapeHtml(version.changeNote || formatWhen(version.createdAt))}</small></span><button class="button button-quiet" type="button" data-document-action="download" data-document-id="${escapeHtml(doc.id)}" data-version-id="${escapeHtml(version.id)}" data-file-name="${escapeHtml(version.fileName || '')}">Descargar</button></div>`).join('') : '<div class="empty-state">Este documento no tiene versiones.</div>';
+	const currentId = doc.currentVersion?.id;
+	list.innerHTML = versions.length ? versions.map((version) => {
+		const current = version.id === currentId;
+		const restore = can('documents.write') && !current && version.id !== 'demo' ? `<button class="button button-quiet" type="button" data-document-action="restore" data-document-id="${escapeHtml(doc.id)}" data-version-id="${escapeHtml(version.id)}">Restaurar</button>` : '';
+		return `<div class="version-row"><span><strong>Versión ${escapeHtml(version.versionNumber)}${current ? ' · Vigente' : ''}</strong><small>${escapeHtml(version.fileName || 'Archivo')} · ${escapeHtml(version.changeNote || formatWhen(version.createdAt))}</small></span><span class="version-actions"><button class="button button-quiet" type="button" data-document-action="download" data-document-id="${escapeHtml(doc.id)}" data-version-id="${escapeHtml(version.id)}" data-file-name="${escapeHtml(version.fileName || '')}">Descargar</button>${restore}</span></div>`;
+	}).join('') : '<div class="empty-state">Este documento no tiene versiones.</div>';
 }
 export async function runDocumentAction(action, documentId, versionId) {
 	const doc = findDocument(documentId);
@@ -156,6 +161,20 @@ export async function runDocumentAction(action, documentId, versionId) {
 		return downloadDocument(doc, version);
 	}
 	if (action === 'versions') return showDocumentVersions(doc);
+	if (action === 'restore') {
+		if (!can('documents.write')) return toast('Tu rol puede consultar documentos, no modificarlos.');
+		if (apiMode === 'demo') return toast('En el modo de demostración las versiones son de ejemplo.');
+		try {
+			await request(paths.restoreVersion(doc.id, versionId), { method: 'POST' });
+			toast('Versión restaurada. Esa pasa a ser la vigente.');
+			await loadApiCollections();
+			const fresh = findDocument(documentId);
+			if (fresh) showDocumentVersions(fresh);
+		} catch {
+			toast('No se pudo restaurar la versión.');
+		}
+		return;
+	}
 	if (action === 'text') return showDocumentText(doc);
 	if (action === 'pdf') return showDocumentPdf(doc);
 	if (action === 'ocr') {

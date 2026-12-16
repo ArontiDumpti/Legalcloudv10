@@ -61,12 +61,12 @@ export function paintChrome() {
 	document.querySelector('[data-today]').textContent = new Date().toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'short' });
 	const logout = document.querySelector('[data-logout]');
 	if (logout) logout.hidden = apiMode === 'demo';
-	const unread = state.notifications.filter((item) => !item.readAt).length;
+	const unread = apiMode === 'demo' ? state.notifications.filter((item) => !item.readAt).length : (state.unreadCount || 0);
 	document.querySelector('[data-notification-count]').textContent = unread ? `${unread} nuevas` : 'Al día';
-	document.querySelector('[data-notification-dot]') || document.querySelector('.notification-dot')?.toggleAttribute('hidden', apiMode !== 'demo' && unread === 0);
+	document.querySelector('.notification-dot')?.toggleAttribute('hidden', apiMode !== 'demo' && unread === 0);
 	const list = document.querySelector('[data-notification-list]');
 	if (list && apiMode !== 'demo') {
-		list.innerHTML = state.notifications.length ? state.notifications.map((item) => `<div class="notification-item"><span class="notification-icon mint">${icon('scan')}</span><span><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.body || formatWhen(item.createdAt))}</small></span></div>`).join('') : '<div class="empty-state">No hay notificaciones.</div>';
+		list.innerHTML = state.notifications.length ? state.notifications.slice(0, 6).map((item) => `<div class="notification-item${item.readAt ? ' is-read' : ''}"><span class="notification-icon mint">${icon('scan')}</span><span><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.body || formatWhen(item.createdAt))}</small></span></div>`).join('') : '<div class="empty-state">No hay notificaciones.</div>';
 	}
 	drawIcons(document.querySelector('#sidebar') || document);
 }

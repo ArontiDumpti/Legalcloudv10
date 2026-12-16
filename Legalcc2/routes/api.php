@@ -28,6 +28,8 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
     Route::middleware(['auth:api', 'tenant.context'])->group(function (): void {
         Route::post('/auth/logout', [AuthController::class, 'logout'])->name('auth.logout');
         Route::post('/auth/cerrar-sesion', [AuthController::class, 'logout'])->name('auth.cerrar-sesion');
+        Route::get('/auth/me', [AuthController::class, 'me'])->name('auth.me');
+        Route::get('/auth/yo', [AuthController::class, 'me'])->name('auth.yo');
 
         Route::get('/users', [UserController::class, 'index'])->middleware('permission:users.manage')->name('users.index');
         Route::post('/users', [UserController::class, 'store'])->middleware('permission:users.manage')->name('users.store');
